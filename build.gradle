@@ -1,0 +1,145 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.1'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
+}
+
+// The bounded-context modules (settings.gradle). Each declares its dependencies on the others in its own
+// build.gradle, following the one-way order in FlowMat docs/architecture/domain-map.md §4. The root project is the
+// Spring Boot application that assembles them.
+def contextModules = subprojects.findAll { it.path.startsWith(':modules:') }
+
+allprojects {
+	group = 'org.myweb'
+	version = '0.0.1-SNAPSHOT'
+
+	// Keep the client and core pair aligned; HTTP connectors use a pinned DNS resolver.
+	ext['httpclient5.version'] = '5.6.5'
+	ext['httpcore5.version'] = '5.4.4'
+
+	repositories {
+		mavenCentral()
+	}
+}
+
+configure(contextModules) {
+	apply plugin: 'java-library'
+	apply plugin: 'io.spring.dependency-management'
+
+	// Unique jar names inside the Boot jar's BOOT-INF/lib.
+	base {
+		archivesName = "flowmat-${project.name}"
+	}
+
+	dependencyManagement {
+		imports {
+			mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+		}
+	}
+}
+
+configure([rootProject] + contextModules) {
+	java {
+		toolchain {
+			languageVersion = JavaLanguageVersion.of(21)
+		}
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.compilerArgs += ['-parameters']
+	}
+
+	// The modules run in one Spring application, so they compile against the application's library set.
+	dependencies {
+		implementation 'org.apache.httpcomponents.client5:httpclient5'
+		implementation 'org.springframework.boot:spring-boot-starter-flyway'
+		implementation 'org.flywaydb:flyway-database-postgresql'
+		implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+		implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+		implementation 'org.springframework.boot:spring-boot-starter-mail'
+		implementation 'org.springframework.boot:spring-boot-starter-actuator'
+		implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+		implementation 'org.springframework.boot:spring-boot-starter-security'
+		implementation 'org.springframework.boot:spring-boot-starter-validation'
+		implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+		// Boot 4 moved to Jackson 3; the code and its JSON contract stay on Jackson 2 for now (ADR-044).
+		implementation 'org.springframework.boot:spring-boot-jackson2'
+		// YAML output of run results and workflow definitions (docs/domain/run-result-export.md); already on the runtime class path through springdoc.
+		implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
+		implementation 'org.springframework.boot:spring-boot-starter-websocket'
+		implementation 'io.micrometer:micrometer-registry-prometheus'
+
+		implementation platform('software.amazon.awssdk:bom:2.61.7')
+		implementation('software.amazon.awssdk:s3') {
+			exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+			exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+		}
+		implementation 'software.amazon.awssdk:url-connection-client'
+
+		// API Documentation
+		implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1'
+		// springdoc 3.1.1 brings Swagger UI 5.32.14, whose DOMPurify OWASP flags (CVE-2026-116803/116804); 5.35.1 is clean (run 249); 5.36.0 since Dependabot #219.
+		// springdoc.swagger-ui.version in application.yml must name the same version, or the page is not found.
+		implementation 'org.webjars:swagger-ui:5.36.0'
+
+		// JWT
+		implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+		runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+		runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
+		runtimeOnly 'org.postgresql:postgresql'
+
+		compileOnly 'org.projectlombok:lombok'
+
+		annotationProcessor 'org.projectlombok:lombok'
+		annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	}
+}
+
+dependencies {
+	contextModules.each { module ->
+		implementation project(module.path)
+	}
+
+	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-micrometer-metrics-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+	testCompileOnly 'org.projectlombok:lombok'
+	testImplementation 'org.junit.platform:junit-platform-launcher'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	maxHeapSize = '2g'
+	systemProperty 'spring.test.context.cache.maxSize', '4'
+	maxParallelForks = providers.gradleProperty('test.forks').map { it as int }.getOrElse(1)
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+	dependsOn tasks.named('test')
+	violationRules {
+		rule {
+			element = 'BUNDLE'
+			limit {
+				counter = 'LINE'
+				value = 'COVEREDRATIO'
+				minimum = 0.45
+			}
+			limit {
+				counter = 'BRANCH'
+				value = 'COVEREDRATIO'
+				minimum = 0.30
+			}
+		}
+	}
+}

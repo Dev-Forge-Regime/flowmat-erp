@@ -1,0 +1,177 @@
+spring:
+  # Boot 4 ships Jackson 3, but the code and the JSON contract are on Jackson 2 (spring-boot-jackson2, ADR-044):
+  # HTTP messages use the same Jackson 2 ObjectMapper the code injects.
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  application:
+    name: flowmat-erp
+  servlet:
+    multipart:
+      max-file-size: ${STORAGE_MAX_FILE_SIZE_BYTES:10485760}B
+      max-request-size: ${STORAGE_MAX_REQUEST_SIZE_BYTES:11534336}B
+  # No default profile on purpose: an install that forgets to name one must not run as dev, which keeps the demo account
+  # and its known password (V18 removes the demo rows only when flowmat.demo_seed_enabled is not 'true'). Run locally
+  # with --spring.profiles.active=dev (docs/local-development.md); deploy with prod.
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jpa:
+    # Hibernate works out PostgreSQL's dialect from the connection; naming it only logs a deprecation warning.
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      connect-timeout: 2000
+      timeout: 2000
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          # A mail server that does not answer must not hold a sending thread or the start-up check forever.
+          connectiontimeout: ${MAIL_CONNECT_TIMEOUT_MS:10000}
+          timeout: ${MAIL_READ_TIMEOUT_MS:10000}
+          writetimeout: ${MAIL_WRITE_TIMEOUT_MS:10000}
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-expiry-seconds: ${JWT_ACCESS_EXPIRY:3600}
+  refresh-token-expiry-seconds: ${JWT_REFRESH_EXPIRY:2592000}
+
+server:
+  # Tomcat applies X-Forwarded-For only from trusted (internal) proxies; the app never reads the header itself.
+  forward-headers-strategy: native
+  servlet:
+    context-path: /api
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    # The Swagger UI webjar build.gradle pins (5.36.0, OWASP); springdoc 3.1.1 would otherwise look for 5.32.14.
+    version: 5.36.0
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+  show-actuator: false
+
+slack:
+  webhook-url: ${SLACK_WEBHOOK_URL:}
+
+app:
+  storage:
+    type: ${STORAGE_TYPE:local}
+    upload-dir: ${STORAGE_UPLOAD_DIR:./uploads}
+    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:10485760}
+    s3-bucket: ${STORAGE_S3_BUCKET:}
+    s3-region: ${STORAGE_S3_REGION:us-east-1}
+    s3-endpoint: ${STORAGE_S3_ENDPOINT:}
+    s3-path-style: ${STORAGE_S3_PATH_STYLE:false}
+  # How long personal data is kept (docs/operations/personal-data.md P1, P2, §5): a withdrawn user's name and contact, and
+  # login history. The periods are not legally confirmed yet, so the daily sweep is off ("-") until a person sets
+  # APP_PRIVACY_SWEEP_CRON (e.g. "0 40 3 * * *", UTC) after legal review. What it erases cannot be brought back.
+  privacy:
+    withdrawn-retention: ${APP_PRIVACY_WITHDRAWN_RETENTION:P30D}
+    login-history-retention: ${APP_PRIVACY_LOGIN_HISTORY_RETENTION:P365D}
+    sweep-cron: ${APP_PRIVACY_SWEEP_CRON:-}
+  auth:
+    login-rate-limit:
+      account-limit: ${AUTH_LOGIN_ACCOUNT_LIMIT:8}
+      ip-limit: ${AUTH_LOGIN_IP_LIMIT:12}
+    # Off unless explicitly enabled (2026-11-01 user decision, ADR-030).
+    face-login:
+      enabled: ${APP_AUTH_FACE_LOGIN_ENABLED:false}
+  frontend-url: ${FRONTEND_URL}
+  oauth2:
+    redirect-uri: ${APP_OAUTH2_REDIRECT_URI}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
+
+logging:
+  level:
+    org.hibernate.SQL: info
+    org.apache.hc.client5.http: 'OFF'
+    org.apache.hc.core5.http: 'OFF'
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId:-no-request}] [%X{userId:-anon}] [%X{projectId:-no-project}] [%X{workflowId:-no-workflow}] [%X{runId:-no-run}] %logger{36} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  # Request metrics are tagged by URI template. FlowMat has several hundred of them, and past the default 100 Micrometer
+  # stopped recording the rest ("Reached the maximum number of 'uri' tags"); templates keep the count bounded.
+  metrics:
+    web:
+      server:
+        max-uri-tags: 1000
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: true
+    db:
+      enabled: true
+
+# OAuth2 provider templates.
+# Enable a provider by setting its env vars.
+# GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+# KAKAO_CLIENT_ID / KAKAO_CLIENT_SECRET
+# GOOGLE_REDIRECT_URI / KAKAO_REDIRECT_URI
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "dev & !prod"
+  flyway:
+    init-sqls:
+      - SET flowmat.demo_seed_enabled = 'true'
+
+---
+# Production: the actuator moves to its own management port (2026-11-01 user decision, ADR-029).
+# Keep that port off the public network (container network, firewall or proxy ACL);
+# MANAGEMENT_SERVER_ADDRESS binds it to one interface. The public port keeps only status probes.
+spring:
+  config:
+    activate:
+      on-profile: prod
+# The API documents are for development: production serves neither the OpenAPI JSON nor Swagger UI (whose bundled
+# DOMPurify carries CVE-2026-144292 with no fixed release yet). Development, tests and the published contract
+# (docs/api/openapi.json) keep them.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
