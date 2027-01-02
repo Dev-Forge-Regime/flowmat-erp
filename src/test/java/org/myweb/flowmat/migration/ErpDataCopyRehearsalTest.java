@@ -11,6 +11,8 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.myweb.flowmat.migration.Comparison.FigureCheck;
 import org.myweb.flowmat.migration.ErpDataCopy.Mode;
@@ -190,6 +192,40 @@ class ErpDataCopyRehearsalTest extends Rehearsal {
             writer.rollback();
         }
         assertThat(copy("flowmat", target, COMPANY).result().agrees()).isTrue();
+    }
+
+    /** FlowMat's ADR-124: first the mark, then the copy, which keeps the mark and the project's records as they are until it is done. */
+    @Test
+    void aCopyNeedsTheMarkAndHoldsTheProjectButNoOtherCompany() throws Exception {
+        String source = fresh("flowmat");
+        unmark(source, OTHER);
+        String target = fresh("erp_empty");
+        List<String> empty = everyRow(target);
+        assertThatThrownBy(() -> copy(source, target, COMPANY, OTHER)).isInstanceOf(Refused.class).hasMessageContaining("표시되지 않은 프로젝트가 있다: " + OTHER + ".");
+        String older = fresh("flowmat");
+        run(older, "drop table project_product_move");
+        assertThatThrownBy(() -> copy(older, target, COMPANY)).isInstanceOf(Refused.class).hasMessageContaining("V200 전의 판");
+        assertThat(everyRow(target)).isEqualTo(empty);
+
+        CompletableFuture<Output> copying;
+        try (Connection busy = connect(target); Statement statement = busy.createStatement()) {
+            // The service's side is in use, so the copy waits there, with FlowMat's side taken.
+            busy.setAutoCommit(false);
+            statement.execute("lock table partner in row exclusive mode");
+            copying = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return copy(source, target, COMPANY);
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            untilItWaits(target);
+            otherCompanyWrites(source);
+            theProjectIsHeld(source);
+            busy.rollback();
+        }
+        Output copied = copying.get(60, TimeUnit.SECONDS);
+        assertThat(copied.result().agrees()).as(copied.text()).isTrue();
     }
 
     @Test

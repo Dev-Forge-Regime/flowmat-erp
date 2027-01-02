@@ -29,7 +29,8 @@ import org.postgresql.copy.CopyOut;
  *
  * <p>Modes: {@code copy} copies and compares; {@code verify} only compares; {@code return} brings back into FlowMat what was written
  * here since ({@link ErpDataReturn}), and {@code try-return} does the same and undoes it. In all of them the source is FlowMat and
- * the target this service. Exit status: 0 when the two agree and nothing needs
+ * the target this service. All but {@code verify} need the projects to be marked as moved in FlowMat, and hold their locks there
+ * ({@link MovedMark}). Exit status: 0 when the two agree and nothing needs
  * a look first, 1 when not, 2 for a run that was refused or failed.
  */
 public final class ErpDataCopy {
@@ -47,6 +48,7 @@ public final class ErpDataCopy {
         }
     }
 
+    private static final String WAITS = "아직 옮길 수 없다(ADR-001). 아무것도 쓰지 않았다.";
     private static final List<String> MODES = List.of("copy", "verify", "try-return", "return");
 
     private ErpDataCopy() {
@@ -106,17 +108,27 @@ public final class ErpDataCopy {
 
     static Comparison.Result run(Options options, PrintStream out) throws SQLException {
         try (Connection flowMat = DriverManager.getConnection(options.sourceUrl(), options.sourceUser(), options.sourcePassword());
+             Connection mark = DriverManager.getConnection(options.sourceUrl(), options.sourceUser(), options.sourcePassword());
              Connection here = DriverManager.getConnection(options.targetUrl(), options.targetUser(), options.targetPassword())) {
             boolean back = options.mode() == Mode.TRY_RETURN || options.mode() == Mode.RETURN;
             prepare(flowMat, options.projects(), !back);
             prepare(here, options.projects(), options.mode() == Mode.VERIFY);
             requireTheRightDatabases(flowMat, here);
+            if (options.mode() == Mode.COPY) {
+                requireNothingToWaitFor(flowMat, options.projects(), WAITS);
+                // On a connection of its own: the reading one sees FlowMat as it was at its first question, which has to come after this.
+                flowMat.rollback();
+                mark.setAutoCommit(false);
+                mark.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+                MovedMark.hold(mark, options.projects());
+            }
             if (back) {
+                MovedMark.hold(flowMat, options.projects());
                 ErpDataReturn.requireTheSameFlowMat(flowMat, here);
             }
             Map<String, List<String>> columns = sameColumns(flowMat, here);
             Comparison.Result result = back ? new ErpDataReturn(flowMat, here, options.projects(), columns, out).run(options.mode() == Mode.RETURN)
-                : options.mode() == Mode.COPY ? copy(flowMat, here, options.projects(), columns, out)
+                : options.mode() == Mode.COPY ? copy(flowMat, mark, here, options.projects(), columns, out)
                 : Comparison.compare(flowMat, here, ErpTables.ALL, columns);
             if (options.mode() == Mode.VERIFY) {
                 Comparison.print(result, out);
@@ -129,10 +141,10 @@ public final class ErpDataCopy {
         }
     }
 
-    private static Comparison.Result copy(Connection source, Connection target, List<String> projects, Map<String, List<String>> columns,
-                                          PrintStream out) throws SQLException {
+    private static Comparison.Result copy(Connection source, Connection mark, Connection target, List<String> projects,
+                                          Map<String, List<String>> columns, PrintStream out) throws SQLException {
         long started = System.nanoTime();
-        requireNothingToWaitFor(source, projects, "아직 옮길 수 없다(ADR-001). 아무것도 쓰지 않았다.");
+        requireNothingToWaitFor(source, projects, WAITS);
         lockEmpty(target);
         for (ErpTables.Table table : ErpTables.ALL) {
             copy(source, "select " + String.join(", ", columns.get(table.name())) + " from " + table.name() + " where " + table.scope(),
@@ -146,6 +158,8 @@ public final class ErpDataCopy {
             throw new Refused("옮긴 기록이 FlowMat과 달라 되돌렸다. 대상은 비어 있다.");
         }
         ErpDataReturn.writeDownWhatWasLeft(source, target, projects, columns);
+        // The lock is gone if its connection is; then this fails, and nothing is kept.
+        MovedMark.requireMarked(mark, projects);
         target.commit();
         out.printf("옮김: 프로젝트 %d개, %,d건, %.1f초%n", projects.size(), result.rows(), (System.nanoTime() - started) / 1e9);
         return result;
