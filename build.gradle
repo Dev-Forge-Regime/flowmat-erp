@@ -68,6 +68,8 @@ dependencies {
 	contextModules.each { module ->
 		implementation project(module.path)
 	}
+	// ErpDataCopy uses the driver's COPY.
+	implementation 'org.postgresql:postgresql'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
@@ -91,6 +93,15 @@ tasks.named('test') {
 	// The architecture tests read the modules' build files and sources.
 	inputs.files(file('settings.gradle'), fileTree('modules') { include '*/build.gradle' }).withPropertyName('moduleBuildFiles')
 	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// Copies chosen projects' ERP records from a copy of FlowMat's database into an empty one of this service (docs/data-copy.md).
+tasks.register('copyData', JavaExec) {
+	group = 'migration'
+	description = 'Copies ERP records from FlowMat\'s database and compares them (docs/data-copy.md).'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'org.myweb.flowmat.migration.ErpDataCopy'
+	args providers.gradleProperty('copyArgs').getOrElse('').split(' ')
 }
 
 // The tests live in this project and exercise every module, so coverage is reported and checked over all of them.

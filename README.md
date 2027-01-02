@@ -4,6 +4,7 @@
 
 - [ADR-001: the ERP as a service of its own](docs/adr/ADR-001-standalone-service.md)
 - [설치, 백업, 복원](docs/install.md)
+- [FlowMat의 기록을 옮겨 보기](docs/data-copy.md)
 - [Running and testing](docs/running.md)
 - [Trying it against a real FlowMat](docs/real-flowmat.md)
 - [Taking changes from FlowMat](docs/extraction.md)
