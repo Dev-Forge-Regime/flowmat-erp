@@ -112,12 +112,12 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /**
      * Writes the sweep cannot fill (an id of something that is in no project) or that are not
-     * project data: 3 of 129, the units (2027-01-02). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
+     * project data: 3 of 137, the units (2027-01-02). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
      */
     private static final int MAX_LEFT_OUT = 3;
 
-    /** Requests swept, each write once as outsider and once as viewer: 126 writes (2027-01-02). */
-    private static final int MIN_SWEPT = 252;
+    /** Requests swept, each write once as outsider and once as viewer: 134 writes (2027-01-02). */
+    private static final int MIN_SWEPT = 268;
 
     /** A one-pixel picture, for the writes that take a file. */
     private static final byte[] PNG = Base64.getDecoder().decode(

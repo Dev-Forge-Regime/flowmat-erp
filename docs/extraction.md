@@ -38,12 +38,12 @@ Last taken: FlowMat `dev` at `62838ecc`.
 
 ## Tests
 
-Of FlowMat's 169 test files taken, 154 are unchanged. They run against a made-up FlowMat (`src/test/java/.../standin`) through the real client. It has FlowMat's tables in a schema of its own, for tests that set up users and projects with SQL, and keeps notifications, so tests still prove who would be told.
+Of FlowMat's 173 test files taken, 158 are unchanged. They run against a made-up FlowMat (`src/test/java/.../standin`) through the real client. It has FlowMat's tables in a schema of its own, for tests that set up users and projects with SQL, and keeps notifications, so tests still prove who would be told.
 
 Changed, apart from the base class and imports:
 
 - Five tests that call a service directly sign in through the request instead of Spring Security.
-- The two isolation sweeps and `ProjectAccessStructureTest` cover the ERP's endpoints and methods only, with limits set to what there is: 127 reads, 126 writes and at least 234 methods.
+- The two isolation sweeps and `ProjectAccessStructureTest` cover the ERP's endpoints and methods only, with limits set to what there is: 132 reads, 134 writes and at least 234 methods.
 - `PurchaseOrderSearchIntegrationTest` no longer inserts a nonconformity, whose table is not here.
 - **Behaviour that differs** ([ADR-001](adr/ADR-001-standalone-service.md#what-differs-from-flowmat)): `PurchaseApprovalSafetyIntegrationTest` has one test turned around, `PurchaseApprovalStageSafetyIntegrationTest` and `PurchaseApprovalOwnerTransferStageIntegrationTest` were not taken, and `OutboxIntegrationTest` expects nobody to be told.
 
