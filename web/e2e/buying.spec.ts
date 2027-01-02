@@ -23,7 +23,7 @@ test('goods are ordered from a partner, received in parts and sent back, and the
   await draft.getByLabel('1번째 줄 단가').fill('1200')
   await draft.getByRole('button', { name: '초안으로 저장' }).click()
   const orders = async () => ((await send('GET', `/purchase-orders?projectId=${projectId}`)) as
-    { purchaseOrderId: string; orderNumber: string; supplierName: string; status: string }[]).filter((one) => one.supplierName.endsWith(tag))
+    { purchaseOrderId: string; orderNumber: string; supplierName: string; status: string }[]).filter((one) => one.supplierName === `대한제당 ${tag}`)
   await expect.poll(async () => (await orders()).map((one) => one.status)).toEqual(['draft'])
   const [{ purchaseOrderId, orderNumber }] = await orders()
   const detail = page.getByRole('region', { name: `발주 ${orderNumber}` })
