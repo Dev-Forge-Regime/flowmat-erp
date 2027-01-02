@@ -32,6 +32,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import org.junit.jupiter.api.Test;
 import org.myweb.flowmat.global.security.JwtProvider;
+import org.myweb.flowmat.standin.InProcessFlowMat;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -156,6 +157,7 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtProvider jwtProvider;
+    @Autowired private InProcessFlowMat flowMat;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired @Qualifier("requestMappingHandlerMapping") private RequestMappingHandlerMapping mappings;
@@ -182,32 +184,9 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
     private void sweep(ProjectSweepRows rows, String outsider, String viewer) throws Exception {
         // Every write once per role. Deletes go last so that a delete that wrongly works cannot empty the rows the
         // other writes are filled from.
-        ProjectSweepIds ids = new ProjectSweepIds(jdbc, "= ?", DEMO_PROJECT);
-        for (String[] one : IDS) {
-            String id = one.length > 3 ? one[3] : rows.id(one[2]);
-            // The list is FlowMat's; rows of other products are not here.
-            if (id != null) ids.prefer(one[0], one[1], id);
-        }
-        List<Call> calls = new ArrayList<>();
+        ProjectSweepIds ids = ids(rows);
         TreeMap<String, String> leftOut = new TreeMap<>();
-        for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : mappings.getHandlerMethods().entrySet()) {
-            RequestMappingInfo info = entry.getKey();
-            for (RequestMethod method : info.getMethodsCondition().getMethods()) {
-                if (!WRITES.contains(method) || !ProjectSweepIds.ofTheErp(entry.getValue())) continue;
-                for (String pattern : info.getPatternValues()) {
-                    String name = method + " " + pattern;
-                    Optional<String> self = NOT_PROJECT_DATA.keySet().stream().filter(pattern::startsWith).findFirst();
-                    if (self.isPresent()) {
-                        leftOut.put(name, "not project data: " + NOT_PROJECT_DATA.get(self.get()));
-                        continue;
-                    }
-                    StringBuilder why = new StringBuilder();
-                    if (write(method, pattern, entry.getValue(), ids, why).isEmpty()) leftOut.put(name, why.toString());
-                    else calls.add(new Call(method, pattern, entry.getValue()));
-                }
-            }
-        }
-        calls.sort((a, b) -> Boolean.compare(a.method() == RequestMethod.DELETE, b.method() == RequestMethod.DELETE));
+        List<Call> calls = calls(ids, leftOut);
 
         List<String> swept = new ArrayList<>();
         TreeMap<String, String> wrong = new TreeMap<>();
@@ -255,6 +234,78 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
         assertThat(KNOWN_HOLES).as("known holes only shrink").hasSizeLessThanOrEqualTo(KNOWN_HOLE_COUNT);
         assertThat(leftOut).as("writes left out only shrink").hasSizeLessThanOrEqualTo(MAX_LEFT_OUT);
         assertThat(swept).as("requests swept").hasSizeGreaterThanOrEqualTo(MIN_SWEPT);
+    }
+
+    /**
+     * The owner's writes while FlowMat says who they are but not what they may do: each is refused with 502 and no table changes.
+     */
+    @Test
+    void withoutAnAnswerAboutTheProjectNothingIsWritten() throws Exception {
+        ProjectSweepRows rows = new ProjectSweepRows(jdbc, "wdown-" + UUID.randomUUID().toString().substring(0, 8));
+        try {
+            ProjectSweepIds ids = ids(rows.insert());
+            List<Call> calls = calls(ids, new TreeMap<>());
+            Map<String, String> before = tables();
+            TreeMap<String, String> wrong = new TreeMap<>();
+            flowMat.downFrom("/project");
+            for (Call call : calls) {
+                var response = mockMvc.perform(write(call.method(), call.pattern(), call.handler(), ids, new StringBuilder()).orElseThrow()
+                    .header("Authorization", bearer(DEMO_OWNER))).andReturn().getResponse();
+                if (response.getStatus() != 502) {
+                    wrong.put(call.method() + " " + call.pattern(), response.getStatus() + " " + response.getContentAsString());
+                }
+            }
+            assertThat(wrong).as("writes answered without FlowMat").isEmpty();
+            assertThat(calls).hasSizeGreaterThanOrEqualTo(MIN_SWEPT / 2);
+            assertThat(tables()).isEqualTo(before);
+        } finally {
+            flowMat.downFrom(null);
+            rows.remove();
+        }
+    }
+
+    /** Every table of the service and what is in it, but for the alerts, which a sweep of the service's own also writes. */
+    private Map<String, String> tables() {
+        Map<String, String> tables = new TreeMap<>();
+        for (String table : jdbc.queryForList("select tablename from pg_tables where schemaname='public' and tablename<>'stock_alert'", String.class)) {
+            tables.put(table, jdbc.queryForObject("select count(*) || ' ' || coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from public."
+                + table + " t", String.class));
+        }
+        return tables;
+    }
+
+    private ProjectSweepIds ids(ProjectSweepRows rows) {
+        ProjectSweepIds ids = new ProjectSweepIds(jdbc, "= ?", DEMO_PROJECT);
+        for (String[] one : IDS) {
+            String id = one.length > 3 ? one[3] : rows.id(one[2]);
+            // The list is FlowMat's; rows of other products are not here.
+            if (id != null) ids.prefer(one[0], one[1], id);
+        }
+        return ids;
+    }
+
+    /** Every write the sweep can fill, deletes last; the others go into {@code leftOut} with their reason. */
+    private List<Call> calls(ProjectSweepIds ids, TreeMap<String, String> leftOut) throws Exception {
+        List<Call> calls = new ArrayList<>();
+        for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : mappings.getHandlerMethods().entrySet()) {
+            RequestMappingInfo info = entry.getKey();
+            for (RequestMethod method : info.getMethodsCondition().getMethods()) {
+                if (!WRITES.contains(method) || !ProjectSweepIds.ofTheErp(entry.getValue())) continue;
+                for (String pattern : info.getPatternValues()) {
+                    String name = method + " " + pattern;
+                    Optional<String> self = NOT_PROJECT_DATA.keySet().stream().filter(pattern::startsWith).findFirst();
+                    if (self.isPresent()) {
+                        leftOut.put(name, "not project data: " + NOT_PROJECT_DATA.get(self.get()));
+                        continue;
+                    }
+                    StringBuilder why = new StringBuilder();
+                    if (write(method, pattern, entry.getValue(), ids, why).isEmpty()) leftOut.put(name, why.toString());
+                    else calls.add(new Call(method, pattern, entry.getValue()));
+                }
+            }
+        }
+        calls.sort((a, b) -> Boolean.compare(a.method() == RequestMethod.DELETE, b.method() == RequestMethod.DELETE));
+        return calls;
     }
 
     /**

@@ -35,7 +35,7 @@ Work of its own goes on: the outbox, and the sweep that opens and closes stock a
 
 ## What differs from FlowMat
 
-1. **Rights are those the caller came in with.** FlowMat checks an approver again after waiting for the order's lock. Here that would be a question over the network while the order is locked, so a right taken away while a request waits still counts for that request, and is gone with the next. The same goes for every service that checks after a lock.
+1. **Rights are those the caller came in with.** FlowMat checks an approver again after waiting for the order's lock. Here that would be a question over the network while the order is locked, so a right taken away while a request waits still counts for that request, and is gone with the next. The same goes for every service that checks after a lock. **This changes who may approve, so the owner confirms it before any project is switched.** Two FlowMat tests that prove the second check are not here and nothing stands in for them: `PurchaseApprovalStageSafetyIntegrationTest` (an approver made a viewer while waiting) and `PurchaseApprovalOwnerTransferStageIntegrationTest` (an owner replaced while waiting).
 2. **Nobody is told** about approvals, warehouse tasks, counts, stock alerts or what is left to plan.
 3. The list of a project's members in FlowMat decides who its owner is.
 
@@ -53,4 +53,5 @@ Work of its own goes on: the outbox, and the sweep that opens and closes stock a
 
 ## Not decided
 
-Services signing in to each other, screens, notifications, deleting a project's data when FlowMat deletes the project.
+- Whether an approval may rest on the rights its caller came in with (above). The owner decides before a switch.
+- Services signing in to each other, screens, notifications, deleting a project's data when FlowMat deletes the project.

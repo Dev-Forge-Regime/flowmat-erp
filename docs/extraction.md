@@ -3,8 +3,15 @@
 Until a project is switched, FlowMat's ERP modules are the live copy and change there first. `scripts/extract/extract.sh` takes them out with their history, as a branch. The same FlowMat commit gives the same commit ids, so a later run adds to the branch and a merge brings only what is new.
 
 ```bash
-scripts/extract/extract.sh <FlowMat clone with its whole history> <commit>     # needs git-filter-repo
+scripts/extract/extract.sh <FlowMat clone with its whole history> <commit>     # needs git-filter-repo 2.47.0
 git switch -c feature/<what> origin/dev && git merge flowmat-history
+```
+
+Another version may give other commit ids. Install this one outside the repository:
+
+```bash
+echo 'git-filter-repo==2.47.0 --hash=sha256:2cd04929b9024e83e65db571cbe36aec65ead0cb5f9ec5abe42158654af5ad83' > /tmp/filter-repo.txt
+pip install --only-binary :all: --require-hashes -r /tmp/filter-repo.txt
 ```
 
 Then, until `V1` reached `main`, write it again; afterwards add a migration with the same changes instead:
