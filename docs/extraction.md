@@ -52,6 +52,7 @@ What is different in `web/` from FlowMat's screens:
 - Sales orders leave out opening a quote from a deal (CRM), planning production and cancelling work orders with an order (MES).
 - Shipping also reloads what can still be held for the order (`useSalesShipments`); FlowMat shows the old amount until the page is opened again.
 - Found by clicking through the less used functions: a BOM revision's cost is read again after its lines change; the BOM line form fits its panel; LOT and where-used rows open from the keyboard; messages, import problems and the ledger's own notes that were still in English are in Korean (`errorMessage`, `ledgerNote`, `serverMessages.ko.json`).
+- Quantities typed for a shipment, a hold or an offset stay when the choices are read again (`ShipPanel`, `ReservePanel`, `OffsetForm`). FlowMat puts its suggestion back over them.
 - The item list and the stock analysis draw 200 rows at a time (`firstRows.ts`). Searching still covers all.
 - The wide tables of the cash book and the cash forecast take the keyboard, and the button that opens a customer's documents is named by the words on it.
 - Words that only this service has are at the end of `shared/i18n/ko.ts`. Secondary text is no longer faded, because it was too pale to read (`src/readable.css`).
