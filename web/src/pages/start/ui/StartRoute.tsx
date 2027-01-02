@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ThemeModeControl } from '../../../app/providers/ThemeModeControl'
 import { useLoginMutation, useLogoutMutation } from '../../../entities/auth/api/useLoginMutation'
 import { refreshAccessToken, subscribeAuthChange, tokenStorage } from '../../../entities/auth/lib/authSession'
+import { SessionWaiting } from '../../../entities/auth/ui/SessionWaiting'
 import { useProjectsQuery } from '../../../entities/project/api/useProjectsQuery'
 import { t } from '../../../shared/i18n/t'
 import { errorMessage } from '../../../shared/lib/errorMessage'
@@ -11,6 +12,7 @@ import './start.css'
 /** The first page: signing in with a FlowMat account, and then the projects to choose from. */
 export function StartRoute() {
   const signedIn = useSyncExternalStore(subscribeAuthChange, tokenStorage.getAccess, () => null)
+  const [, setEnded] = useState(false)
   const [restoring, setRestoring] = useState(() => !tokenStorage.getAccess() && tokenStorage.hasRefreshSessionHint())
 
   useEffect(() => {
@@ -22,7 +24,8 @@ export function StartRoute() {
 
   return <main className="start-route app-page">
     <h1>{t('FlowMat ERP')}</h1>
-    {signedIn ? <Projects /> : restoring ? <p>{t('Restoring session...')}</p> : <SignIn />}
+    {signedIn ? <Projects /> : restoring ? <p>{t('Restoring session...')}</p>
+      : tokenStorage.hasRefreshSessionHint() ? <SessionWaiting onEnded={() => setEnded(true)} /> : <SignIn />}
     <ThemeModeControl className="start-theme" />
   </main>
 }
