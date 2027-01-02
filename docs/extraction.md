@@ -32,7 +32,7 @@ Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
 
 ## Screens
 
-`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places), `web-buying` (partners, suppliers, purchase orders and receipts) and `web-sales` (quotes, sales orders, reservations, shipments, returns, prices, margins). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
+`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places), `web-buying` (partners, suppliers, purchase orders and receipts), `web-sales` (quotes, sales orders, reservations, shipments, returns, prices, margins) and `web-billing` (invoices, receivables, payables, month closing, expenses, cash, ledgers). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
 
 What is different in `web/` from FlowMat's screens:
 
@@ -43,6 +43,7 @@ What is different in `web/` from FlowMat's screens:
 - Purchase orders leave out receipt checks, and a return to a supplier cannot be tied to a nonconformity (quality). A return made in FlowMat that names one still shows its number.
 - Sales orders leave out opening a quote from a deal (CRM), planning production and cancelling work orders with an order (MES).
 - Shipping also reloads what can still be held for the order (`useSalesShipments`); FlowMat shows the old amount until the page is opened again.
+- The wide tables of the cash book and the cash forecast take the keyboard, and the button that opens a customer's documents is named by the words on it.
 - Words that only this service has are at the end of `shared/i18n/ko.ts`. Secondary text is no longer faded, because it was too pale to read (`src/readable.css`).
 
 ## What is different here

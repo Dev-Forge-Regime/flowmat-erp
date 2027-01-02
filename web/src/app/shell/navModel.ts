@@ -1,5 +1,16 @@
 import { editionAllows, type EditionModule, type ProjectEditionDto } from '../../entities/project/api/useProjectEdition'
-import { preloadInventoryRoute, preloadOverviewRoute, preloadPartnersRoute, preloadSalesRoute } from '../router/routePreload'
+import {
+  preloadBillingRoute,
+  preloadCashForecastRoute,
+  preloadExpensesRoute,
+  preloadInventoryRoute,
+  preloadOverviewRoute,
+  preloadPartnersRoute,
+  preloadPayablesRoute,
+  preloadReceivablesRoute,
+  preloadSalesRoute,
+  preloadTradeStatusRoute,
+} from '../router/routePreload'
 
 export interface NavItem {
   label: string
@@ -30,16 +41,24 @@ export function navGroups(projectId: string, edition: ProjectEditionDto | undefi
   const at = (path: string) => `/projects/${projectId}/${path}`
   // Only the screens that are here. The groups and labels are FlowMat's, so each area adds its own back.
   const groups: NavGroup[] = [
-    { label: null, items: [home, { label: 'Overview', to: at('overview'), preload: preloadOverviewRoute }] },
+    { label: null, items: [home, { label: 'Overview', to: at('overview'), preload: preloadOverviewRoute },
+      { label: 'Sales and purchases', module: 'erp', to: at('billing/status'), preload: preloadTradeStatusRoute }] },
     {
       label: 'Selling',
-      items: [{ label: 'Sales', module: 'erp', to: at('sales'), preload: preloadSalesRoute }],
+      items: [
+        { label: 'Sales', module: 'erp', to: at('sales'), preload: preloadSalesRoute },
+        { label: 'Invoices', module: 'erp', to: at('billing'), end: true, preload: preloadBillingRoute },
+        { label: 'Receivables', module: 'erp', to: at('billing/receivables'), preload: preloadReceivablesRoute },
+      ],
     },
     {
       label: 'Buying and stock',
       items: [
         { label: 'Inventory', to: at('inventory'), preload: preloadInventoryRoute },
         { label: 'Partners', module: 'erp', to: at('partners'), preload: preloadPartnersRoute },
+        { label: 'Payables', module: 'erp', to: at('billing/payables'), preload: preloadPayablesRoute },
+        { label: 'Expenses and cash book', module: 'erp', to: at('billing/expenses'), preload: preloadExpensesRoute },
+        { label: 'Cash forecast', module: 'erp', to: at('billing/cash'), preload: preloadCashForecastRoute },
       ],
     },
     { label: 'Project', items: [{ label: 'Settings (in FlowMat)', to: at('settings'), flowMat: true }] },
