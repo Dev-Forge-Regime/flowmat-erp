@@ -12,15 +12,31 @@ final class ErpTables {
     /** Shared by every project of FlowMat, so copied whole, in place of those V2 puts in. */
     static final String UNITS = "unit_master";
 
-    /** What FlowMat sent or still has to send. It goes on sending its own; here they would be sent twice. */
-    static final Set<String> NOT_COPIED = Set.of("outbox_event", "outbox_delivery");
+    /** FlowMat's own sweep opens and closes these, so they say nothing about whether someone worked there. */
+    static final String ALERTS = "stock_alert";
+
+    /** Written by the copy: what it left in FlowMat. */
+    static final String LEFT = "flowmat_copy";
+
+    /** What FlowMat sent or still has to send: it goes on sending its own, and here they would be sent twice. And the copy's own note. */
+    static final Set<String> NOT_COPIED = Set.of("outbox_event", "outbox_delivery", LEFT);
+
+    /**
+     * The ledger and the records beside it: the modules' code adds rows to these and never changes or deletes one. {@code lot_trace}
+     * is not among them, since FlowMat's production takes its rows away again.
+     */
+    static final Set<String> ONLY_GROW = Set.of("inventory_transaction", "item_cost_history", "item_disposal_cost_history",
+        "bom_effectivity_change", "lot_status_event", "purchase_receipt", "purchase_return", "purchase_order_date_change",
+        "purchase_credit_change", "purchase_cost_share", "sales_order_date_change", "sales_order_purchase", "sales_order_reservation_request",
+        "sales_shipment_line", "billing_period_close", "sales_invoice_line", "sales_credit_note_line", "sales_credit_note_allowance",
+        "payment_release", "purchase_invoice_line", "purchase_credit_note_line", "supplier_payment_release", "unbilled_receipt_close");
 
     /**
      * @param parent the table that says which project a row is of; null when the row says so itself
      * @param parentKey the column that names the parent's row, called the same in both
      */
     record Table(String name, String parent, String parentKey) {
-        /** Which rows are the chosen projects'. */
+        /** Which rows are the chosen projects'. Starts with a column of the table, so an alias can go before it; not for the units. */
         String scope() {
             if (name.equals(UNITS)) {
                 return "true";
