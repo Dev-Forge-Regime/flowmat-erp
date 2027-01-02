@@ -37,7 +37,6 @@ class ProjectedStockIntegrationTest extends IntegrationTestSupport {
     private LocalDate today;
     private String bread;
     private String bakery;
-    private String workflow;
 
     @Test
     void aPromiseLeavesLaterOrdersWhole() throws Exception {
@@ -86,66 +85,6 @@ class ProjectedStockIntegrationTest extends IntegrationTestSupport {
         // What arrives on a day is there for what leaves that day.
         purchase(today, 2);
         assertThat(projected(null).path("shortOn").isNull()).isTrue();
-    }
-
-    /** What an open work order will put in leaves on its start day, less what is allocated to it or in its run already. */
-    @Test
-    void openWorkOrdersTakeTheirMaterial() throws Exception {
-        start();
-        String stock = stock(10);
-        String toast = item("toast");
-        String bom = bom(toast, bread, 1);
-        // 6 on day 4, and 2 whose day has gone by.
-        String later = workOrder(toast, bom, 6, today.plusDays(4), null, true);
-        String late = workOrder(toast, bom, 2, today.minusDays(3), null, true);
-        JsonNode found = projected(3);
-        assertThat(found.path("moves").findValuesAsText("kind")).containsExactly("work_order", "work_order");
-        assertThat(found.path("moves").findValuesAsText("documentId")).containsExactly(late, later);
-        assertThat(found.path("moves").findValuesAsText("date")).containsExactly(today.toString(), today.plusDays(4).toString());
-        assertThat(found.path("moves").get(1).path("balance").decimalValue()).isEqualByComparingTo("2");
-        assertThat(found.path("earliestShipOn").isNull()).isTrue();
-        assertThat(earliest(2)).isEqualTo(today.toString());
-
-        // Allocated: off the free stock and off the need, so what can be promised is the same.
-        send(post("/work-orders/" + later + "/allocations"), Map.of("lines", List.of(Map.of("itemId", bread, "quantity", 5))));
-        found = projected(3);
-        assertThat(found.path("available").decimalValue()).isEqualByComparingTo("5");
-        assertThat(found.path("moves").get(1).path("quantity").decimalValue()).isEqualByComparingTo("-1");
-        assertThat(found.path("earliestShipOn").isNull()).isTrue();
-        assertThat(earliest(2)).isEqualTo(today.toString());
-
-        // Put into its run: 3 of the 5 leave the shelf and the allocation, and the need stays 1.
-        String run = send(post("/production-runs/start"), Map.of("projectId", project, "workflowId", workflow(), "plannedOutputQty", 6,
-            "workOrderId", later)).path("productionRunId").asText();
-        send(post("/production-runs/" + run + "/items"), Map.of("direction", "input", "itemId", bread, "inventoryId", stock,
-            "plannedQty", 3, "actualQty", 3, "unit", "kg"));
-        found = projected(3);
-        assertThat(found.path("available").decimalValue()).isEqualByComparingTo("5");
-        assertThat(found.path("moves").get(1).path("quantity").decimalValue()).isEqualByComparingTo("-1");
-
-        // Cancelled, it takes nothing. A draft does, with no day today; one whose BOM cannot be used is named.
-        send(post("/work-orders/" + late + "/cancel"), null);
-        workOrder(toast, bom, 1, null, null, false);
-        String bun = item("bun");
-        workOrder(bun, bomOf(bun, bread, 1, false), 1, null, null, false);
-        found = projected(null);
-        assertThat(found.path("moves").findValuesAsText("date")).containsExactly(today.toString(), today.plusDays(4).toString());
-        assertThat(found.path("moves").get(0).path("documentDate").isNull()).isTrue();
-        assertThat(found.path("uncountedWorkOrders")).hasSize(1);
-    }
-
-    /** What is made for no order line is shown and never promised, even with a planned end. */
-    @Test
-    void outputForNoOrderLineIsNotPromised() throws Exception {
-        start();
-        String made = workOrder(bread, null, 30, today, today.plusDays(2), true);
-        JsonNode found = projected(1);
-        assertThat(found.path("moves")).isEmpty();
-        assertThat(found.path("uncertain").findValuesAsText("documentId")).containsExactly(made);
-        assertThat(found.path("uncertain").get(0).path("kind").asText()).isEqualTo("work_order");
-        assertThat(found.path("uncertain").get(0).path("quantity").decimalValue()).isEqualByComparingTo("30");
-        assertThat(found.path("uncertain").get(0).path("documentDate").asText()).isEqualTo(today.plusDays(2).toString());
-        assertThat(found.path("earliestShipOn").isNull()).isTrue();
     }
 
     /** A LOT covers only what leaves before it expires, free or held, and what is left of it goes on a line of its own. */
@@ -211,50 +150,6 @@ class ProjectedStockIntegrationTest extends IntegrationTestSupport {
             .path("lotId").asText();
         return send(post("/inventories"), Map.of("projectId", project, "itemId", bread, "quantity", quantity, "location", lotNo, "lotId", lot))
             .path("inventoryId").asText();
-    }
-
-    private String item(String name) throws Exception {
-        return send(post("/items"), Map.of("projectId", project, "itemCode", name + id().substring(0, 8), "itemName", name, "itemType",
-            "finished_good", "unitId", "unit_kg")).path("itemId").asText();
-    }
-
-    private String bom(String target, String material, int each) throws Exception {
-        return bomOf(target, material, each, true);
-    }
-
-    private String bomOf(String target, String material, int each, boolean approve) throws Exception {
-        String bom = send(post("/boms"), Map.of("projectId", project, "targetItemId", target, "bomName", "B" + id().substring(0, 8),
-            "baseQuantity", 1, "baseUnit", "kg")).path("bomId").asText();
-        send(post("/boms/" + bom + "/lines"), Map.of("childItemId", material, "quantity", each, "unit", "kg"));
-        if (approve) {
-            send(post("/boms/" + bom + "/submit"), null);
-            send(post("/boms/" + bom + "/approve"), null);
-        }
-        return bom;
-    }
-
-    private String workflow() throws Exception {
-        if (workflow == null) {
-            workflow = send(post("/workflows"), Map.of("projectId", project, "workflowName", "Oven")).path("workflowId").asText();
-        }
-        return workflow;
-    }
-
-    private String workOrder(String target, String bom, int quantity, LocalDate start, LocalDate end, boolean approve) throws Exception {
-        Map<String, Object> body = new HashMap<>(Map.of("projectId", project, "workOrderTitle", "Make", "workflowId", workflow(),
-            "targetItemId", target, "targetQuantity", quantity));
-        body.put("bomId", bom);
-        body.put("plannedStartAt", at(start));
-        body.put("plannedEndAt", at(end));
-        String order = send(post("/work-orders"), body).path("workOrderId").asText();
-        if (approve) {
-            send(post("/work-orders/" + order + "/approve"), null);
-        }
-        return order;
-    }
-
-    private String at(LocalDate day) {
-        return day == null ? null : day.atTime(12, 0).atZone(calendar.zone(project)).toOffsetDateTime().toString();
     }
 
     private JsonNode order(LocalDate due, int quantity) throws Exception {

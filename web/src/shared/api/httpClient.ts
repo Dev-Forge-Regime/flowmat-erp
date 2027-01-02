@@ -1,4 +1,3 @@
-import { t } from '../i18n/t'
 import { normalizeUiError } from '../lib/normalizeUiError'
 import type { ApiEnvelope } from '../types/api'
 import { refreshAccessToken, tokenStorage } from '../../entities/auth/lib/authSession'

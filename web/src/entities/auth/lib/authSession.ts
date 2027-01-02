@@ -67,7 +67,7 @@ export const tokenStorage = {
   },
 }
 
-// Signed out in another tab: the shared mark is gone, and this tab's token must not go on working.
+// Signed out in another tab, here or at FlowMat: the shared mark is gone, and this tab's token must not go on working.
 if (isBrowser()) {
   window.addEventListener('storage', (event) => {
     const removed = (event.key === COOKIE_SESSION_KEY || event.key === null) && event.newValue === null

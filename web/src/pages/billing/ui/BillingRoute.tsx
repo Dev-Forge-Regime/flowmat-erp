@@ -99,7 +99,6 @@ function CompanyDetails({ projectId }: { projectId: string }) {
 
   return <form aria-label={t('Company details')} className="ui-stack--snug" onSubmit={(event) => {
     event.preventDefault()
-    if (!form) return
     const payload = profilePayload(form)
     setError(payload.error)
     setChanged(null)
