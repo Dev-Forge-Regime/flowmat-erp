@@ -87,7 +87,7 @@ export function TradeStatusRoute() {
                   <td className="num">{formatQty(row.earlierQuantity ?? 0)} {row.unitCode ?? ''}</td></>}
                 <td className="num">{won(row.supplyAmount)}</td><td className="num">{won(row.earlierSupplyAmount)}</td>
                 <td className="num">{changeText(row.supplyAmount, row.earlierSupplyAmount) ?? '—'}</td>
-                <td><button type="button" data-tone="link" aria-expanded={open === key} aria-label={t('Documents of {name}', { name })}
+                <td><button type="button" data-tone="link" aria-expanded={open === key} aria-label={`${name}: ${t('Documents')}`}
                   onClick={() => setOpen(open === key ? null : key)}>{t('Documents')}</button></td>
               </tr>
               {open === key && <tr><td colSpan={columns}><Documents projectId={projectId} period={period} row={row} name={name} /></td></tr>}

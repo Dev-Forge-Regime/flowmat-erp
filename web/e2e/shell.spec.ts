@@ -40,7 +40,7 @@ test('signing in, choosing a project, the overview with its figures, a reload an
   await work.getByRole('link', { name: order.orderNumber }).click()
   await expect(page.getByRole('table', { name: '견적·수주' }).getByText(order.orderNumber)).toBeVisible()
   // A screen that has not been brought over says so, in the shell.
-  await page.goto(`projects/${projectId}/billing`)
+  await page.goto(`projects/${projectId}/runs`)
   await expect(page.getByRole('heading', { name: '이 화면은 여기에 없습니다' })).toBeVisible()
 
   if (info.project.name === 'phone') await page.getByRole('button', { name: '메뉴 열기' }).click()

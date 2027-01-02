@@ -227,7 +227,8 @@ function CashBook({ projectId, from, to }: { projectId: string; from: string; to
           <td className="num">{won(one.moneyIn)}</td><td className="num">{won(one.moneyOut)}</td></tr>)}</tbody>
         <tfoot><tr><th>{t('Total')}</th><th className="num">{won(book.moneyIn)}</th><th className="num">{won(book.moneyOut)}</th></tr></tfoot>
       </table></div>
-      <div className="ui-scroll-x"><table aria-label={t('Cash book')} data-width="full" data-align="left">
+      {/* Wider than a phone and with nothing to focus in it, so the box itself takes the keyboard to scroll. */}
+      <div className="ui-scroll-x" role="group" aria-label={t('Cash book')} tabIndex={0}><table aria-label={t('Cash book')} data-width="full" data-align="left">
         <thead><tr><th>{t('Day')}</th><th>{t('What')}</th><th>{t('Number')}</th><th>{t('Partner')}</th><th>{t('Method')}</th>
           <th className="num">{t('Money in')}</th><th className="num">{t('Money out')}</th></tr></thead>
         <tbody>{book.entries.map((one) => <tr key={`${one.kind}-${one.number}`}>
