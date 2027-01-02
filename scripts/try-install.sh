@@ -35,6 +35,13 @@ $COMPOSE up -d --wait --no-build
 check "the service runs as an ordinary user" erp "$($COMPOSE exec -T erp id -un)"
 check "FlowMat is at /" 1 "$(curl -fs "$site/" | grep -c 'made-up FlowMat')"
 check "FlowMat's own ERP paths stay FlowMat's" 404 "$(code -H 'Authorization: Bearer kim' "$site/api/inventories?projectId=p1")"
+check "the ERP's screens are at /erp/" 1 "$(curl -fs "$site/erp/" | grep -c '<title>FlowMat ERP</title>')"
+check "/erp goes there too" /erp/ "$(curl -s -o /dev/null -w '%{redirect_url}' "$site/erp" | sed "s#^$site##")"
+check "an address of a screen gets the page" 1 "$(curl -fs "$site/erp/projects/p1/overview" | grep -c '<title>FlowMat ERP</title>')"
+asset=$(curl -fs "$site/erp/" | grep -o '/erp/assets/[^"]*\.js' | head -1)
+check "a built file is kept by browsers" 1 "$(curl -fsI "$site$asset" | grep -ci 'cache-control:.*immutable')"
+check "the page itself is asked for again" 1 "$(curl -fsI "$site/erp/" | grep -ci 'cache-control: no-cache')"
+check "a built file that is not there is not the page" 404 "$(code "$site/erp/assets/none.js")"
 check "the API wants a sign-in" 401 "$(code "$site/erp-api/inventories?projectId=p1")"
 check "someone else's project is refused" 403 "$(code -H 'Authorization: Bearer lee' "$site/erp-api/inventories?projectId=p1")"
 check "the service's own health is not on the site" 404 "$(code "$site/erp-api/actuator/health")"

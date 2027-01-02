@@ -8,17 +8,13 @@ import { describe, expect, it } from 'vitest'
 // it off the list. Sentences built in model files have their own check further down.
 
 const pages = join(__dirname, '..', '..', 'pages')
-const features = join(__dirname, '..', '..', 'features')
-/** Every source file of the screens: pages by their path below pages/, the rest as features/.... */
+/** Every source file of the screens: pages by their path below pages/, */
 const screenFiles = () => [
   ...files(pages).map((file) => [file.slice(pages.length + 1), file] as const),
-  ...files(features).map((file) => [`features/${file.slice(features.length + 1)}`, file] as const),
 ]
 /** Other work owns these screens. */
 const elsewhere = ['billing/', 'drawing/', 'editor-demo/']
-const NOT_YET: string[] = [
-  'home/ui/HomeRoute.tsx',
-]
+const NOT_YET: string[] = []
 
 const files = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(directory, entry.name)) : [join(directory, entry.name)])
@@ -148,14 +144,7 @@ describe('text on the screens', () => {
 
 // Sentences the model files build for the screens are seen here: a string with a space and two English words or more
 // that is not the text given to t(). Markup (SVG, print pages) is left out. Files still to be done are listed below.
-const MODEL_NOT_YET: string[] = [
-  'features/sample-start/model/draft.ts',
-  'features/sample-start/model/samples.ts',
-  'account/model/passwordChange.ts',
-  'home/model/notificationModel.ts',
-  'inventory/model/workInstructionModel.ts',
-  'sequence/model/sequenceModel.ts',
-]
+const MODEL_NOT_YET: string[] = []
 
 /** Markup, a style rule, a media query or a list of class names. */
 const notWords = /<|="|\{\s*[a-z-]+\s*:|^\(|^\s*([a-z]+-[a-z{}-]*(\s+|$))+$/

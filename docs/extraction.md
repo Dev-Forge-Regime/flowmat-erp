@@ -28,7 +28,18 @@ A pull request with extracted commits has to be **merged, not squashed**, or the
 
 Commits keep their authors and dates. In messages `#12` became `FlowMat-12`, a FlowMat pull request, and names lost their `@`. References to `docs/...` in comments are to FlowMat's documents.
 
-Last taken: FlowMat `dev` at `62838ecc`.
+Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
+
+## Screens
+
+`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
+
+What is different in `web/` from FlowMat's screens:
+
+- `httpClient` sends accounts and projects to `/api` and everything else to `/erp-api`.
+- The menu, the routes and the start page have only what is here. An address that is not says so. Project settings and the password are links to FlowMat.
+- The overview leaves out open deals (CRM) and work orders (MES).
+- Words that only this service has are at the end of `shared/i18n/ko.ts`. Hint text is no longer faded, because it was too pale to read.
 
 ## What is different here
 

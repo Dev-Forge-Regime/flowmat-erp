@@ -6517,4 +6517,16 @@ export const ko: Record<string, string> = {
   'This deal could not be found in this project.': '이 프로젝트에서 그 영업 기회를 찾을 수 없습니다.',
   'Could not load the deal.': '영업 기회를 불러오지 못했습니다.',
   'Unavailable item': '사용할 수 없는 품목',
+
+  // Only in this service; the entries above are FlowMat's.
+  'FlowMat ERP': 'FlowMat ERP',
+  "This is a separate ERP with its own data. What you entered in FlowMat's ERP is still there, not here.": "FlowMat의 ERP와 따로 있는 ERP이고 자료도 따로입니다. FlowMat ERP에 넣은 자료는 그쪽에 그대로 있고 여기에는 없습니다.",
+  "Open FlowMat": "FlowMat 열기",
+  "Settings (in FlowMat)": "설정 (FlowMat에서)",
+  "This screen is not here": "이 화면은 여기에 없습니다",
+  "The screens of this ERP are being added one area at a time. The address may also be wrong.": "이 ERP의 화면은 영역별로 차례로 더하고 있습니다. 주소가 잘못됐을 수도 있습니다.",
+  "Sign in with your FlowMat account.": "FlowMat 계정으로 로그인합니다.",
+  "Could not sign in.": "로그인하지 못했습니다.",
+  "Other ways to sign in (at FlowMat)": "다른 방법으로 로그인 (FlowMat 화면)",
+  "You are in no project yet. Make one in FlowMat, or ask for an invitation.": "들어가 있는 프로젝트가 없습니다. FlowMat에서 프로젝트를 만들거나 초대를 받으세요.",
 }

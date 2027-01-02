@@ -26,6 +26,8 @@ server:
     context-path: /api
 
 erp:
+  # A folder of built screens to serve; the image sets it. Empty: the API only.
+  screens: ${ERP_SCREENS:}
   # The days of work that nobody asked for, such as the sweep of stock alerts. A request uses its project's zone, which FlowMat keeps.
   zone: ${ERP_ZONE:Asia/Seoul}
 

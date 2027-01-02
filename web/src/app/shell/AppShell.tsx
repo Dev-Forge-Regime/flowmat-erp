@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useLogoutMutation } from '../../entities/auth/api/useLoginMutation'
 import { useCurrentUserQuery } from '../../entities/auth/api/useCurrentUserQuery'
-import { useMyPermissionsQuery } from '../../entities/auth/api/useMyPermissionsQuery'
 import { useProjectEditionQuery } from '../../entities/project/api/useProjectEdition'
 import { useProjectsQuery } from '../../entities/project/api/useProjectsQuery'
 import { t } from '../../shared/i18n/t'
@@ -25,11 +24,10 @@ function useMedia(query: string) {
   )
 }
 
-/** The signed-in person's menu: theme, language, password, administration and signing out. */
+/** The signed-in person's menu: theme, password (at FlowMat) and signing out. */
 function AccountMenu() {
   const navigate = useNavigate()
   const user = useCurrentUserQuery().data
-  const canAdmin = useMyPermissionsQuery(!!user).data?.canManageUsers
   const logout = useLogoutMutation()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -61,8 +59,7 @@ function AccountMenu() {
       {open && (
         <div className="shell-account__panel">
           <ThemeModeControl className="shell-account__choices" />
-          <Link to="/account/password" className="shell-link" onClick={() => setOpen(false)}>{t('Change password')}</Link>
-          {canAdmin && <Link to="/admin" className="shell-link" onClick={() => setOpen(false)}>{t('Admin')}</Link>}
+          <a href="/account/password" className="shell-link">{t('Change password')}</a>
           <button
             type="button"
             className="shell-link"
@@ -123,7 +120,7 @@ function MainMenu({ urlProjectId, onGo }: { urlProjectId: string; onGo: () => vo
             <ul>
               {group.items.map((item) => (
                 <li key={item.label}>
-                  <NavLink
+                  {item.flowMat ? <a href={item.to} className="shell-link">{t(item.label)}</a> : <NavLink
                     to={item.to}
                     end={item.end}
                     className="shell-link"
@@ -132,7 +129,7 @@ function MainMenu({ urlProjectId, onGo }: { urlProjectId: string; onGo: () => vo
                     onFocus={() => void item.preload?.()}
                   >
                     {t(item.label)}
-                  </NavLink>
+                  </NavLink>}
                 </li>
               ))}
             </ul>
@@ -200,7 +197,7 @@ export function AppShell() {
   const menu = (
     <>
       <div className="shell-brand">
-        <span>FlowMat</span>
+        <span>{t('FlowMat ERP')}</span>
         {wide && !editor && (
           <button type="button" className="shell-button" onClick={() => setDockClosed(docked)}>
             {docked ? t('Hide menu') : t('Keep menu open')}
@@ -238,12 +235,14 @@ export function AppShell() {
           {menu}
         </dialog>
       )}
-      <div className="shell-page">
+      <main className="shell-page">
+        <p className="shell-separate" role="note">{t('This is a separate ERP with its own data. What you entered in FlowMat\'s ERP is still there, not here.')}{' '}
+          <a href="/">{t('Open FlowMat')}</a></p>
         {/* Another project is another screen: nothing typed or selected for the old one carries over. */}
         <Fragment key={urlProjectId}>
           <Outlet />
         </Fragment>
-      </div>
+      </main>
     </div>
   )
 }

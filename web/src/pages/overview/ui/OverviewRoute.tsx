@@ -4,8 +4,6 @@ import { usePayablesQuery, usePurchaseInvoicePartnersQuery, usePurchaseInvoiceTo
 import { useItemsQuery } from '../../../entities/catalog/api/useItemsQuery'
 import { useInventoryTotalsQuery } from '../../../entities/inventory/api/useInventoriesQuery'
 import { useReorderListQuery } from '../../../entities/inventory/api/useStockAlerts'
-import { useOpportunityTotalsQuery } from '../../../entities/crm/api/useCrm'
-import { useWorkOrderTotalsQuery } from '../../../entities/production/api/useWorkOrders'
 import { editionAllows, useProjectEditionQuery } from '../../../entities/project/api/useProjectEdition'
 import { useOrdersToShipQuery, useSalesOrderPagesQuery } from '../../../entities/sales/api/useSalesOrders'
 import { t } from '../../../shared/i18n/t'
@@ -16,7 +14,6 @@ import { won } from '../../billing/model/billingModel'
 import {
   dayOr, forPartner, lastMonths, monthEnd, monthRows, monthStart, orderMargins, owedTotals, partnerChoices,
 } from '../model/overviewModel'
-import { openDeals } from '../../crm/model/crmModel'
 import { MonthlyChart } from './MonthlyChart'
 import { TodayWork } from './TodayWork'
 import './overview.css'
@@ -31,8 +28,9 @@ function Tile({ label, value, sub, late }: { label: string; value: string; sub?:
 
 /**
  * What a manager looks at each day (docs/architecture/adr/ADR-062-overview.md): what has to be done today (ADR-111), this month's sales and purchases, what is owed both
- * ways and how much is late, orders still to ship, open deals, stock at standard cost, work orders under way, and each order's
+ * ways and how much is late, orders still to ship, stock at standard cost, and each order's
  * margin at standard cost.
+ * FlowMat's open deals and work orders are not this ERP's, so they are not here.
  * Only the modules the project's edition turns on are shown and asked for.
  * A period (from, to) and one customer or supplier, kept in the address, narrow sales, purchases, what is owed both ways and the
  * chart (ROADMAP ERP-2); the partner is matched by its identifier. What is owed is as of the period's last day.
@@ -79,8 +77,6 @@ export function OverviewRoute() {
   const supply = (query: typeof salesPeriod) => read(won(backwards ? 0 : query.data?.supplyAmount ?? 0), query)
   const newestQuery = useSalesOrderPagesQuery(erpProject, { status: 'confirmed' }, 10)
   const newestOrders = newestQuery.data?.pages[0]?.items ?? []
-  const dealsQuery = useOpportunityTotalsQuery(erpProject)
-  const deals = openDeals(dealsQuery.data ?? [])
   const stockProject = erp || mes ? projectId : ''
   const itemsQuery = useItemsQuery(stockProject)
   const items = itemsQuery.data ?? []
@@ -89,8 +85,6 @@ export function OverviewRoute() {
   // Not a value when an item in stock has no cost, rather than one that leaves that stock out.
   const stockCosted = stockQuery.data?.uncosted === 0
   const below = (reorderQuery.data ?? []).filter((line) => line.shortageQuantity > 0).length
-  const workQuery = useWorkOrderTotalsQuery(mes ? projectId : '')
-  const work = workQuery.data ?? { open: 0, inProgress: 0, late: 0 }
   const totals = monthRows(months, salesByMonth.data, purchasesByMonth.data)
   const toShipQuery = useOrdersToShipQuery(erpProject)
   const toShip = toShipQuery.data ?? { count: 0, value: 0 }
@@ -128,13 +122,10 @@ export function OverviewRoute() {
         <Tile label={t('Owed to suppliers')} value={read(won(payables.balance), payableQuery)} late={payables.overdue > 0}
           sub={t('{amount} past due', { amount: read(won(payables.overdue), payableQuery) })} />
         <Tile label={t('Orders to ship')} value={read(String(toShip.count), toShipQuery)} sub={t('{amount} left to ship', { amount: read(won(toShip.value), toShipQuery) })} />
-        <Tile label={t('Open deals')} value={read(String(deals.count), dealsQuery)} sub={t('{amount} expected', { amount: read(won(deals.amount), dealsQuery) })} />
       </>}
       {(erp || mes) && <Tile label={t('Stock at standard cost')} value={stockCosted ? read(won(Math.round(stockQuery.data!.value)), stockQuery) : '—'} late={below > 0}
         sub={stockQuery.isSuccess && !stockCosted ? t('{count} below safety stock · an item in stock has no cost', { count: read(String(below), reorderQuery) })
           : t('{count} below safety stock', { count: read(String(below), reorderQuery) })} />}
-      {mes && <Tile label={t('Work orders open')} value={read(String(work.open), workQuery)} late={work.late > 0}
-        sub={t('{running} running · {late} late', { running: read(String(work.inProgress), workQuery), late: read(String(work.late), workQuery) })} />}
     </dl></section>
     {erp && (salesByMonth.isError || purchasesByMonth.isError
       ? <p role="alert">{t('Could not load sales and purchases by month.')}</p> : <MonthlyChart months={totals} />)}

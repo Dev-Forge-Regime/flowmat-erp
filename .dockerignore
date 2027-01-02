@@ -7,4 +7,11 @@
 !gradle
 !modules
 !src/main
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/vite.config.ts
+!web/tsconfig.json
+!web/public
+!web/src
 **/build

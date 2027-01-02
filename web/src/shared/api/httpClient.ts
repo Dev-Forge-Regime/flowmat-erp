@@ -2,7 +2,15 @@ import { normalizeUiError } from '../lib/normalizeUiError'
 import type { ApiEnvelope } from '../types/api'
 import { refreshAccessToken, tokenStorage } from '../../entities/auth/lib/authSession'
 
-const BASE = '/api'
+/**
+ * FlowMat keeps accounts and projects at /api; everything else is this service's, at /erp-api on the same site (docs/install.md).
+ * The paths are FlowMat's own, so without this a screen would quietly work on FlowMat's ERP.
+ */
+const FLOWMAT_PATHS = /^\/(auth|users|projects|project-members|organizations)(\/|\?|$)/
+
+export function apiUrl(path: string): string {
+  return `${FLOWMAT_PATHS.test(path) ? '/api' : '/erp-api'}${path}`
+}
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
 
@@ -42,7 +50,7 @@ function assertCurrentSession(version: number) {
 
 async function requestInternal<T>(method: HttpMethod, path: string, body: unknown, retried: boolean, rawJson: boolean, sessionVersion: number): Promise<T> {
   assertCurrentSession(sessionVersion)
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(apiUrl(path), {
     method,
     headers: buildHeaders(),
     credentials: 'same-origin',

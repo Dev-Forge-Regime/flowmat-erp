@@ -253,3 +253,25 @@
     display: none;
   }
 }
+
+/* Until a project is switched, both ERPs are there: an empty list here is not lost data (docs/install.md). */
+.shell-separate {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--muted-bg);
+  color: var(--text-h);
+  font-size: var(--font-small);
+  line-height: 1.5;
+}
+
+.shell-separate a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media print {
+  .shell-separate {
+    display: none;
+  }
+}

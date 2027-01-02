@@ -54,4 +54,4 @@ Work of its own goes on: the outbox, and the sweep that opens and closes stock a
 ## Not decided
 
 - Whether an approval may rest on the rights its caller came in with (above). The owner decides before a switch.
-- Services signing in to each other, screens, notifications, deleting a project's data when FlowMat deletes the project.
+- Services signing in to each other, notifications, deleting a project's data when FlowMat deletes the project.

@@ -6,23 +6,13 @@ const labels = (groups: ReturnType<typeof navGroups>) => groups.flatMap((group) 
 
 describe('the main menu', () => {
   it('has only the screens that need no project when there is none', () => {
-    expect(labels(navGroups('', undefined, false))).toEqual(['Start page', 'Organizations'])
+    expect(labels(navGroups('', undefined, false))).toEqual(['Start page'])
   })
 
-  it('leaves module screens out until the edition is known', () => {
-    expect(labels(navGroups('p', undefined, false))).toEqual(
-      ['Start page', 'Overview', 'Inventory', 'Bring in your data', 'Settings', 'Organizations'])
-  })
-
-  it('shows every screen for a server without editions', () => {
-    expect(labels(navGroups('p', undefined, true))).toContain('Sales')
-    expect(labels(navGroups('p', undefined, true))).toContain('Runs')
-  })
-
-  it('drops a group whose module the project has off', () => {
-    expect(navGroups('p', edition(false, true), true).map((group) => group.label)).toEqual(
-      [null, 'Buying and stock', 'Production', 'Project'])
-    expect(labels(navGroups('p', edition(true, false), true))).not.toContain('Runs')
+  it('has the screens that are here, and FlowMat\'s settings at FlowMat\'s own address', () => {
+    const groups = navGroups('p', edition(true, true), true)
+    expect(labels(groups)).toEqual(['Start page', 'Overview', 'Settings (in FlowMat)'])
+    expect(groups.flatMap((group) => group.items).filter((item) => item.flowMat).map((item) => item.to)).toEqual(['/projects/p/settings'])
   })
 })
 
