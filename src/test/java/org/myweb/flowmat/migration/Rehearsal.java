@@ -49,6 +49,9 @@ abstract class Rehearsal {
         POSTGRES.start();
         run("postgres", "create database flowmat", "create database erp_empty", "create role " + READER + " login password 'reader'");
         run("flowmat", resource("flowmat-source/V199.sql"), Files.readString(Path.of("src/main/resources/db/migration/V2__units.sql")),
+            // What the check of the version reads of Flyway's own table.
+            "create table flyway_schema_history (installed_rank int primary key, version varchar(50), success boolean not null)",
+            "insert into flyway_schema_history values (196, '198', true), (197, '199', true)",
             "insert into unit_master (unit_id, unit_code, unit_name, unit_type) values ('unit_roll', 'roll', '롤', 'count')");
         for (String project : List.of("prj_demo_main", COMPANY, OTHER, FACTORY)) {
             run("flowmat", "insert into project (project_id, project_name, owner_id) values ('" + project + "', '" + project + "', 'demo-owner')");
@@ -58,11 +61,13 @@ abstract class Rehearsal {
         signUp("flowmat");
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
         try (RunningService onFlowMat = new RunningService(url("flowmat"), POSTGRES.getUsername(), POSTGRES.getPassword(), false)) {
+            guard("flowmat");
             company = new MadeUpCompany(onFlowMat, COMPANY, today).write();
             new MadeUpCompany(onFlowMat, OTHER, today).small();
             receivables = onFlowMat.get("/receivables?projectId=" + COMPANY);
             payables = onFlowMat.get("/payables?projectId=" + COMPANY);
         }
+        unguard("flowmat");
         run("flowmat", resource("flowmat-source/rest.sql"),
             "insert into work_order (work_order_id, project_id, work_order_number, work_order_title) values ('wo-1', '" + FACTORY + "', 'W-1', 'Mix')",
             "grant select on all tables in schema public to " + READER);
@@ -146,6 +151,19 @@ abstract class Rehearsal {
         for (String project : List.of(COMPANY, OTHER)) {
             run(database, "insert into flowmat.project (project_id, project_name, owner_id) values ('" + project + "', '" + project + "', 'demo-owner')");
         }
+    }
+
+    /** From here on a change to a table of {@code ErpTables.ONLY_GROW} fails: the service itself shows that the list is right. */
+    static void guard(String database) throws SQLException {
+        run(database, "create function only_grows() returns trigger language plpgsql as $$ begin raise exception '% only grows', tg_table_name; "
+            + "end $$");
+        for (String table : ErpTables.ONLY_GROW) {
+            run(database, "create trigger only_grows before update or delete on " + table + " for each row execute function only_grows()");
+        }
+    }
+
+    static void unguard(String database) throws SQLException {
+        run(database, "drop function only_grows() cascade");
     }
 
     /** A copy of a database of the container, to be written to by one test. */

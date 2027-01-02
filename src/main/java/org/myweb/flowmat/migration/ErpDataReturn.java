@@ -48,9 +48,11 @@ final class ErpDataReturn {
     }
 
     /** Before the copy is kept: what each project's tables hold, the same on both sides at that moment. */
-    static void writeDownWhatWasLeft(Connection here, List<String> projects, Map<String, List<String>> columns) throws SQLException {
+    static void writeDownWhatWasLeft(Connection flowMat, Connection here, List<String> projects, Map<String, List<String>> columns)
+        throws SQLException {
+        String version = ErpDataCopy.version(flowMat);
         try (PreparedStatement insert = here.prepareStatement("insert into " + ErpTables.LEFT
-            + " (project_id, table_name, row_count, content_sum, copied_at) values (?, ?, ?, ?, now())")) {
+            + " (project_id, table_name, row_count, content_sum, flowmat_version, copied_at) values (?, ?, ?, ?, ?, now())")) {
             for (String project : projects) {
                 ErpDataCopy.choose(here, List.of(project));
                 for (ErpTables.Table table : watched()) {
@@ -59,12 +61,30 @@ final class ErpDataReturn {
                     insert.setString(2, table.name());
                     insert.setLong(3, content.rows());
                     insert.setBigDecimal(4, content.sum());
+                    insert.setString(5, version);
                     insert.addBatch();
                 }
             }
             insert.executeBatch();
         }
         ErpDataCopy.choose(here, projects);
+    }
+
+    /** A later migration may have given old rows a new meaning, even where the columns are still the same. */
+    static void requireTheSameFlowMat(Connection flowMat, Connection here) throws SQLException {
+        if (!ErpDataCopy.exists(here, ErpTables.LEFT)) {
+            throw new Refused("대상에 " + ErpTables.LEFT + " 표가 없다. 옮길 때의 기록이 없어 돌려놓을 수 없다.");
+        }
+        String now = ErpDataCopy.version(flowMat);
+        try (Statement statement = here.createStatement(); ResultSet rows = statement.executeQuery("select distinct flowmat_version from "
+            + ErpTables.LEFT + " where " + ErpTables.OF_CHOSEN)) {
+            while (rows.next()) {
+                if (!rows.getString(1).equals(now)) {
+                    throw new Refused("옮긴 뒤에 FlowMat의 DB가 바뀌었다: 옮길 때 " + rows.getString(1) + ", 지금 " + now
+                        + ". 돌려놓지 않는다. FlowMat은 그대로다.");
+                }
+            }
+        }
     }
 
     private static List<ErpTables.Table> watched() {
@@ -91,7 +111,9 @@ final class ErpDataReturn {
         // Other companies wait from here on, so what takes long and can be done before is done. What was checked is checked again.
         long locked = System.nanoTime();
         ErpDataCopy.lock(flowMat, tables);
+        requireTheSameFlowMat(flowMat, here);
         requireAsTheCopyLeftIt();
+        requireOnlyGrown();
         int units = addUnits();
         Map<String, Change> changes = apply();
         Comparison.Result result = Comparison.compare(flowMat, here, OWN, columns);
@@ -160,6 +182,30 @@ final class ErpDataReturn {
         }
     }
 
+    /** Nobody changes or takes away a row of the ledger. If it happened here, something is wrong, and it must not spread to FlowMat. */
+    private void requireOnlyGrown() throws SQLException {
+        List<String> wrong = new ArrayList<>();
+        for (ErpTables.Table table : OWN) {
+            if (ErpTables.ONLY_GROW.contains(table.name())) {
+                int missing = count("select count(*) from " + table.name() + " t where t." + table.scope() + " and not exists (select 1 from "
+                    + staged(table) + " b where " + sameId(table) + ")");
+                int changed = count("select count(*) from " + table.name() + " t, " + staged(table) + " b where " + different(table));
+                if (missing + changed > 0) {
+                    wrong.add(table.name() + " — 없어진 줄 " + missing + "건, 바뀐 줄 " + changed + "건");
+                }
+            }
+        }
+        if (!wrong.isEmpty()) {
+            throw new Refused("더하기만 하는 기록이 여기서 바뀌거나 없어졌다. 정상으로는 생기지 않는 일이라 덮어쓰지 않는다. FlowMat은 그대로다.\n  "
+                + String.join("\n  ", wrong));
+        }
+    }
+
+    private String different(ErpTables.Table table) throws SQLException {
+        List<String> names = columns.get(table.name());
+        return "t." + table.scope() + " and " + sameId(table) + " and " + row("t", names) + "::text is distinct from " + row("b", names) + "::text";
+    }
+
     private int addUnits() throws SQLException {
         String names = String.join(", ", columns.get(ErpTables.UNITS));
         String staged = "erp_back_" + ErpTables.UNITS;
@@ -207,8 +253,7 @@ final class ErpDataReturn {
      */
     private int update(ErpTables.Table table) throws SQLException {
         List<String> names = columns.get(table.name());
-        String different = "t." + table.scope() + " and " + sameId(table) + " and " + row("t", names) + "::text is distinct from " + row("b", names)
-            + "::text";
+        String different = different(table);
         String update = "update " + table.name() + " t set (" + String.join(", ", names) + ") = " + row("b", names) + " from " + staged(table)
             + " b where " + different;
         Savepoint before = flowMat.setSavepoint();

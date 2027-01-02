@@ -27,7 +27,9 @@ class ErpDataReturnRehearsalTest extends Rehearsal {
         JsonNode owingHere;
         try (RunningService erp = new RunningService(url(target), POSTGRES.getUsername(), POSTGRES.getPassword(), true)) {
             signUp(target);
+            guard(target);
             work(company.at(erp), erp, target);
+            unguard(target);
             owedHere = erp.get("/receivables?projectId=" + COMPANY);
             owingHere = erp.get("/payables?projectId=" + COMPANY);
         }
@@ -127,6 +129,37 @@ class ErpDataReturnRehearsalTest extends Rehearsal {
         assertThat(ask(Mode.TRY_RETURN, source, target, COMPANY).result().agrees()).isTrue();
         run(target, "update flowmat_copy set copied_at = now() - interval '14 days'");
         refused(source, target, "14일이 지났다", COMPANY, COMPANY);
+    }
+
+    /** A row of the ledger that changed or is gone here means something is wrong; FlowMat's is not written over. */
+    @Test
+    void whatOnlyGrowsMayOnlyHaveGrown() throws Exception {
+        String source = fresh("flowmat");
+        String target = fresh("erp_empty");
+        assertThat(copy(source, target, COMPANY).result().agrees()).isTrue();
+        String changed = fresh(target);
+        run(changed, "update inventory_transaction set note = 'x' where inventory_transaction_id = (select min(inventory_transaction_id) "
+            + "from inventory_transaction)", "delete from purchase_cost_share");
+        refused(source, changed, "덮어쓰지 않는다", "inventory_transaction — 없어진 줄 0건, 바뀐 줄 1건", COMPANY);
+        refused(source, changed, "덮어쓰지 않는다", "purchase_cost_share — 없어진 줄 1건, 바뀐 줄 0건", COMPANY);
+        for (String table : ErpTables.ONLY_GROW) {
+            String gone = fresh(target);
+            run(gone, "set session_replication_role = replica; delete from " + table);
+            refused(source, gone, "덮어쓰지 않는다", table + " — 없어진 줄", COMPANY);
+        }
+    }
+
+    @Test
+    void aFlowMatThatMovedOnIsNotWrittenTo() throws Exception {
+        String source = fresh("flowmat");
+        String target = fresh("erp_empty");
+        assertThat(copy(source, target, COMPANY).result().agrees()).isTrue();
+        String newer = fresh(source);
+        run(newer, "insert into flyway_schema_history values (198, '200', true)", "alter table sales_order add column added_later text");
+        refused(newer, target, "옮길 때 V199(2개)", "지금 V200(3개)", COMPANY);
+        String late = fresh(source);
+        run(late, "insert into flyway_schema_history values (195, '197.1', true)");
+        refused(late, target, "옮길 때 V199(2개)", "지금 V199(3개)", COMPANY);
     }
 
     /** Whatever stops it halfway, FlowMat is as it was. */

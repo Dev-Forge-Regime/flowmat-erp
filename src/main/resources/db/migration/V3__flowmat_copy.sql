@@ -5,6 +5,7 @@ CREATE TABLE flowmat_copy (
     table_name varchar(63) NOT NULL,
     row_count bigint NOT NULL,
     content_sum numeric NOT NULL,
+    flowmat_version text NOT NULL,
     copied_at timestamptz NOT NULL,
     PRIMARY KEY (project_id, table_name)
 );

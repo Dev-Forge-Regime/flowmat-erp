@@ -111,6 +111,9 @@ public final class ErpDataCopy {
             prepare(flowMat, options.projects(), !back);
             prepare(here, options.projects(), options.mode() == Mode.VERIFY);
             requireTheRightDatabases(flowMat, here);
+            if (back) {
+                ErpDataReturn.requireTheSameFlowMat(flowMat, here);
+            }
             Map<String, List<String>> columns = sameColumns(flowMat, here);
             Comparison.Result result = back ? new ErpDataReturn(flowMat, here, options.projects(), columns, out).run(options.mode() == Mode.RETURN)
                 : options.mode() == Mode.COPY ? copy(flowMat, here, options.projects(), columns, out)
@@ -142,7 +145,7 @@ public final class ErpDataCopy {
             target.rollback();
             throw new Refused("옮긴 기록이 FlowMat과 달라 되돌렸다. 대상은 비어 있다.");
         }
-        ErpDataReturn.writeDownWhatWasLeft(target, projects, columns);
+        ErpDataReturn.writeDownWhatWasLeft(source, target, projects, columns);
         target.commit();
         out.printf("옮김: 프로젝트 %d개, %,d건, %.1f초%n", projects.size(), result.rows(), (System.nanoTime() - started) / 1e9);
         return result;
@@ -187,15 +190,25 @@ public final class ErpDataCopy {
     }
 
     private static void requireTheRightDatabases(Connection source, Connection target) throws SQLException {
-        if (!exists(source, "project") || !exists(source, "work_order")) {
-            throw new Refused("원본이 FlowMat의 DB가 아니다(project, work_order 표가 없다).");
+        if (!exists(source, "project") || !exists(source, "work_order") || !exists(source, "flyway_schema_history")) {
+            throw new Refused("원본이 FlowMat의 DB가 아니다(project, work_order, flyway_schema_history 가운데 없는 표가 있다).");
         }
         if (exists(target, "project") || exists(target, "work_order")) {
             throw new Refused("대상이 FlowMat의 DB로 보인다(project, work_order 표가 있다). 대상은 이 서비스의 DB여야 한다.");
         }
     }
 
-    private static boolean exists(Connection connection, String table) throws SQLException {
+    /** The last migration FlowMat's database has had, and how many: one that was put in late changes only the second. */
+    static String version(Connection flowMat) throws SQLException {
+        try (Statement statement = flowMat.createStatement(); ResultSet rows = statement.executeQuery("select (select version from "
+            + "flyway_schema_history where success and version is not null order by installed_rank desc limit 1), count(*) "
+            + "from flyway_schema_history where success")) {
+            rows.next();
+            return "V" + rows.getString(1) + "(" + rows.getLong(2) + "개)";
+        }
+    }
+
+    static boolean exists(Connection connection, String table) throws SQLException {
         try (Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery("select to_regclass('public." + table + "') is not null")) {
             rows.next();
