@@ -1,7 +1,5 @@
 import { useEffect, useState, type FormEvent, useRef } from 'react'
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { linkQuote, useOpportunityQuery } from '../../../entities/crm/api/useCrm'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useItemsQuery } from '../../../entities/catalog/api/useItemsQuery'
 import { usePartnersQuery } from '../../../entities/partner/api/usePartners'
 import { usePastPricesQuery, useSalesPricesQuery, useSalesPriceTiersQuery } from '../../../entities/sales/api/useSalesPrices'
@@ -11,17 +9,13 @@ import { nextDue } from '../model/dueDateModel'
 import { withItem } from '../model/customerCodeModel'
 import { fillListed, listedFor, type Listed } from '../model/listedPriceModel'
 import { firstGoneLine, goneItems, pastPricesOf, reorderForm } from '../model/reorderModel'
-import { editionAllows, useProjectEditionQuery } from '../../../entities/project/api/useProjectEdition'
 import {
-  fetchCreditCheck, fetchSalesOrder, useListedSalesOrderQuery, useOpenWorkOrdersQuery, useSalesOrderMutations, useSalesOrderPagesQuery, type CreditCheckDto, type SalesOrderDto,
+  fetchCreditCheck, useListedSalesOrderQuery, useSalesOrderMutations, useSalesOrderPagesQuery, type CreditCheckDto, type SalesOrderDto,
 } from '../../../entities/sales/api/useSalesOrders'
 import { t } from '../../../shared/i18n/t'
 import { errorMessage, errorStatus } from '../../../shared/lib/errorMessage'
-import { OpenWorkOrdersChoice } from './OpenWorkOrdersChoice'
-import { OrderPlanPanel } from './OrderPlanPanel'
 import { OrderPurchasePanel } from './OrderPurchasePanel'
 import { PastPrices } from './PastPrices'
-import { PlanSuggestionsPanel } from './PlanSuggestionsPanel'
 import { SalesMarginPanel } from './SalesMarginPanel'
 import { PriceListPanel } from './PriceListPanel'
 import { DueDatesPanel } from './DueDatesPanel'
@@ -33,7 +27,6 @@ import { ShipDatesPanel } from './ShipDatesPanel'
 import { ShipPanel } from './ShipPanel'
 import { formatQty } from '../../../shared/lib/formatQty'
 import { won } from '../../billing/model/billingModel'
-import { quoteLinesFrom } from '../../crm/model/crmModel'
 import {
   EMPTY_LINE,
   emptySalesOrderForm,
@@ -46,7 +39,6 @@ import {
   type SalesLineForm,
   type SalesOrderForm,
 } from '../model/salesOrderModel'
-import { hasOpenWorkOrders, stillChosen } from '../model/openWorkOrders'
 import './sales.css'
 import { StatusMark } from '../../../shared/ui/StatusBadge'
 import { showForm, showRow } from '../../../shared/ui/stackedForm'
@@ -60,9 +52,8 @@ import { MoreRows, SearchBox, useSearchText } from '../../../shared/ui/PagedList
  */
 export function SalesOrdersRoute() {
   const { projectId = '' } = useParams<{ projectId: string }>()
-  const edition = useProjectEditionQuery(projectId)
   const [status, setStatus] = useState('')
-  const [search, setSearch] = useSearchParams()
+  const [search] = useSearchParams()
   // Opened from the day's work with one order to find (ADR-111).
   const finding = useSearchText(search.get('q') ?? '')
   // Filtered and paged on the server: an order not on a loaded page is still found (docs/architecture/adr/ADR-103-list-paging.md).
@@ -77,49 +68,17 @@ export function SalesOrdersRoute() {
   // The earlier order a new quote was started from (ADR-118).
   const [again, setAgain] = useState<SalesOrderDto | null>(null)
   const gone = goneItems(again, allItems)
-  // Opened from a deal (ADR-060 decisions 5 and 8): its customer is chosen, its lines are copied, and the quote saved is linked
-  // back to it once.
-  const fromDeal = search.get('opportunity')
-  const handed = useLocation().state as { quoteLines?: SalesLineForm[] } | null
-  const dealLines = fromDeal ? handed?.quoteLines : undefined
-  const client = useQueryClient()
-  const [linkedTo, setLinkedTo] = useState<string | null>(null)
-  const [form, setForm] = useState<SalesOrderForm>(() => {
-    const empty = emptySalesOrderForm(localToday(new Date()))
-    return { ...empty, partnerId: search.get('partner') ?? '', lines: dealLines?.length ? dealLines.map((line) => ({ ...line })) : empty.lines }
-  })
+  const [form, setForm] = useState<SalesOrderForm>(() => ({ ...emptySalesOrderForm(localToday(new Date())), partnerId: search.get('partner') ?? '' }))
   const [dirty, setDirty] = useState(false)
   // A day for each line (ADR-120), asked for only when wanted; shown when a line has one.
   const [byLine, setByLine] = useState(false)
   const ownDates = byLine || form.lines.some((line) => line.dueDate)
-  // Read by id too, so that the screen opened by its address has the deal's customer and lines.
-  const deal = useOpportunityQuery(projectId, fromDeal)
-  const foreign = Boolean(deal.data) && deal.data?.projectId !== projectId
-  const dealGone = foreign || [403, 404].includes(errorStatus(deal.error) ?? 0)
-  const dealShown = foreign ? undefined : deal.data
-  // Filled once, and never over what was typed or an order that is open.
-  const filled = useRef<string | null>(null)
-  const wasHanded = Boolean(dealLines?.length)
-  useEffect(() => {
-    if (!fromDeal || filled.current === fromDeal || open || dirty) return
-    if (dealGone) {
-      filled.current = fromDeal
-      setForm(emptySalesOrderForm(localToday(new Date())))
-    } else if (dealShown) {
-      filled.current = fromDeal
-      setForm((now) => ({ ...now, partnerId: dealShown.partnerId,
-        lines: wasHanded || !dealShown.lines.length ? now.lines : quoteLinesFrom(dealShown) }))
-    }
-  }, [fromDeal, dealGone, dealShown, open, dirty, wasHanded])
   const [formError, setFormError] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [closeReason, setCloseReason] = useState('')
   // A confirm refused for the customer's credit limit (ADR-071): the numbers, and why it is confirmed anyway.
   const [credit, setCredit] = useState<CreditCheckDto | null>(null)
   const [creditReason, setCreditReason] = useState('')
-  // The work orders to cancel with the order (ADR-055 decision 7), none to begin with, and the ones that were.
-  const [chosen, setChosen] = useState<string[]>([])
-  const [cancelledWith, setCancelledWith] = useState<string[]>([])
   const orders = query.data?.pages.flatMap((page) => page.items) ?? []
   // Stacked (a phone), the form is below the list: the screen goes to it and back (shared/ui/stackedForm.ts).
   const listRef = useRef<HTMLElement>(null)
@@ -127,10 +86,6 @@ export function SalesOrdersRoute() {
   // The open order as it is now, on whichever page and whatever the filter; as it was opened until that is read.
   const openRow = open ? orders.find((one) => one.salesOrderId === open.salesOrderId) ?? open : undefined
   const current = useListedSalesOrderQuery(projectId, open?.salesOrderId ?? null, openRow).data ?? openRow ?? null
-  const asksWorkOrders = Boolean(current && (open?.status === 'confirmed' || open?.status === 'closed') && editionAllows(edition.data, 'mes')
-    && hasOpenWorkOrders(current))
-  const openWorkOrders = useOpenWorkOrdersQuery(projectId, open?.salesOrderId ?? '', asksWorkOrders)
-  const toCancel = asksWorkOrders ? stillChosen(openWorkOrders.data ?? [], chosen) : []
   const editable = !open || open.status === 'quote'
   // The customer's own prices (ADR-072): a line's item fills its price when the price is still empty.
   const priceQuery = useSalesPricesQuery(projectId, editable ? form.partnerId : '')
@@ -164,8 +119,6 @@ export function SalesOrdersRoute() {
     setCloseReason('')
     setCredit(null)
     setCreditReason('')
-    setChosen([])
-    setCancelledWith([])
     mutations.forEach((one) => one.reset())
   }
 
@@ -184,15 +137,10 @@ export function SalesOrdersRoute() {
     showForm(formRef.current)
   }
 
-  /** Cancels or closes the open order, with the work orders chosen. */
+  /** Cancels or closes the open order. */
   function end(how: typeof cancel, why: string) {
     if (!open) return
-    const numbers = toCancel.map((one) => one.workOrderNumber ?? one.workOrderId)
-    how.mutate({ salesOrderId: open.salesOrderId, expectedVersion: open.version, reason: why.trim(),
-      cancelWorkOrderIds: toCancel.map((one) => one.workOrderId) }, { onSuccess: (order) => {
-      start(order)
-      setCancelledWith(numbers)
-    } })
+    how.mutate({ salesOrderId: open.salesOrderId, expectedVersion: open.version, reason: why.trim() }, { onSuccess: start })
   }
 
   function change(next: SalesOrderForm) {
@@ -216,32 +164,17 @@ export function SalesOrdersRoute() {
     if (!payload.input) return
     if (open) {
       update.mutate({ salesOrderId: open.salesOrderId, input: payload.input, expectedVersion: open.version }, { onSuccess: start })
-    } else create.mutate(payload.input, { onSuccess: (made) => {
-      start(made)
-      if (!fromDeal || dealGone) return
-      linkQuote(fromDeal, made.salesOrderId).then((deal) => {
-        setLinkedTo(deal.opportunityNumber)
-        setSearch({}, { replace: true })
-        void client.invalidateQueries({ queryKey: ['opportunities', projectId] })
-      }).catch((failure: unknown) => setFormError(errorMessage(failure)))
-    } })
+    } else create.mutate(payload.input, { onSuccess: start })
   }
 
   return <div className="sales-route app-page">
     <Link to="/" className="ui-back-link">{t('Back to home')}</Link>
     <h1>{t('Sales orders')}</h1>
-    {fromDeal && dealGone && <p role="alert">{t('This deal could not be found in this project.')}</p>}
-    {fromDeal && deal.isError && !dealGone && <p role="alert">{errorMessage(deal.error, t('Could not load the deal.'))}</p>}
-    {linkedTo && <p role="status">{t('The quote is linked to {number}.', { number: linkedTo })}{' '}
-      <Link to={`/projects/${encodeURIComponent(projectId)}/crm`}>{t('Back to the deals')}</Link></p>}
     <p className="inspector-hint">{t('Write a quote for a customer and confirm it when they order; it keeps its number.')}{' '}
       <Link to={`/projects/${encodeURIComponent(projectId)}/partners`}>{t('Customers are kept under Partners.')}</Link></p>
     <div className="sales-layout" data-list-form="760">
       <section ref={listRef} aria-label={t('Sales order list')} className="ui-scroll-x">
         <button type="button" data-stacked-only onClick={() => choose(null)}>{t('New quote')}</button>
-        {editionAllows(edition.data, 'mes') && <PlanSuggestionsPanel projectId={projectId} onOpen={(salesOrderId) => {
-          fetchSalesOrder(salesOrderId).then(choose).catch((failure: unknown) => setFormError(errorMessage(failure)))
-        }} />}
         <SalesMarginPanel projectId={projectId} />
         <label className="ui-caption">{t('Status')}{' '}
           <select aria-label={t('Sales order status')} value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -321,8 +254,6 @@ export function SalesOrdersRoute() {
                 <option value="">{t('Choose an item')}</option>
                 {open?.lines.filter((saved) => saved.itemId === line.itemId && !items.some((item) => item.itemId === saved.itemId))
                   .slice(0, 1).map((saved) => <option key={saved.itemId} value={saved.itemId}>{saved.itemCode}</option>)}
-                {!open && dealShown?.lines.filter((saved) => saved.itemId === line.itemId && !items.some((item) => item.itemId === saved.itemId))
-                  .slice(0, 1).map((saved) => <option key={saved.itemId} value={saved.itemId}>{saved.itemCode ?? t('Unavailable item')}</option>)}
                 {gone.has(line.itemId) && <option value={line.itemId}>{gone.get(line.itemId)?.itemCode} · {gone.get(line.itemId)?.itemName}</option>}
                 {items.map((item) => <option key={item.itemId} value={item.itemId}>{item.itemCode} · {item.itemName}</option>)}
               </select>
@@ -378,12 +309,6 @@ export function SalesOrdersRoute() {
         </div>}
         {open?.creditOverrideReason && <p className="inspector-hint">{t('Confirmed over the credit limit: {reason}',
           { reason: open.creditOverrideReason })}</p>}
-        {cancelledWith.length > 0 && <p role="status" className="ui-flush">
-          {t('Cancelled with the order: {numbers}', { numbers: cancelledWith.join(', ') })}</p>}
-        {asksWorkOrders && openWorkOrders.isError && <p role="alert">
-          {errorMessage(openWorkOrders.error, t('Could not load the open work orders.'))}</p>}
-        {asksWorkOrders && (openWorkOrders.data ?? []).length > 0 && <OpenWorkOrdersChoice workOrders={openWorkOrders.data ?? []}
-          chosen={chosen} disabled={busy} onChange={setChosen} />}
         {open?.status === 'confirmed' && <div className="ui-reason">
           <label>{t('Reason to close')}<input value={closeReason} maxLength={500}
             onChange={(event) => setCloseReason(event.target.value)} /></label>
@@ -406,7 +331,6 @@ export function SalesOrdersRoute() {
       </form>
       {(open?.status === 'confirmed' || open?.status === 'closed') && (open.status === 'confirmed' || (open.dateChanges ?? []).length > 0) &&
         <DueDatesPanel key={`due-${open.salesOrderId}`} projectId={projectId} order={current ?? open} onMoved={start} />}
-      {open?.status === 'confirmed' && editionAllows(edition.data, 'mes') && <OrderPlanPanel projectId={projectId} order={current ?? open} />}
       {open && open.status !== 'quote' && <OrderPurchasePanel key={`buy-${open.salesOrderId}`} projectId={projectId}
         salesOrderId={open.salesOrderId} suppliers={partners.filter((one) => one.supplier)} />}
       {open?.status === 'confirmed' && <ReservePanel key={`hold-${open.salesOrderId}`} projectId={projectId}

@@ -13,3 +13,15 @@ export function preloadPartnersRoute() {
 export function preloadPurchaseOrderPrintRoute() {
   return import('../../pages/inventory/ui/PurchaseOrderPrintRoute')
 }
+
+export function preloadSalesRoute() {
+  return import('../../pages/sales/ui/SalesOrdersRoute')
+}
+
+export function preloadQuotePrintRoute() {
+  return import('../../pages/sales/ui/QuotePrintRoute')
+}
+
+export function preloadShipmentNoteRoute() {
+  return import('../../pages/sales/ui/ShipmentNoteRoute')
+}
