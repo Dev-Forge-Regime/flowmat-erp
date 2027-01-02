@@ -10,7 +10,6 @@ import { useLedgerSearchQuery } from '../../../entities/inventory/api/useLedgerS
 import { useItemLotsQuery } from '../../../entities/inventory/api/useLots'
 import { useStockAnalysisQuery } from '../../../entities/inventory/api/useStockAnalysis'
 import { useStockWasteQuery } from '../../../entities/inventory/api/useStockWaste'
-import { useDefectsQuery, useQualityInspectionsQuery } from '../../../entities/quality/api/useQuality'
 import { formatQty } from '../../../shared/lib/formatQty'
 import type { ItemDto } from '../../../shared/types/api'
 import { costChangeText, summariseItemStock } from '../model/itemDetailModel'
@@ -45,8 +44,6 @@ export function ItemDetail({
   const analysisQuery = useStockAnalysisQuery(projectId, 30)
   const waste = useStockWasteQuery(projectId, 30).data?.lines.find((line) => line.itemId === item.itemId)
   const ledgerQuery = useLedgerSearchQuery(projectId, { itemId: item.itemId }, 10)
-  const inspectionsQuery = useQualityInspectionsQuery(projectId, { itemId: item.itemId })
-  const defectsQuery = useDefectsQuery(projectId, { itemId: item.itemId })
   const costHistory = useItemCostHistoryQuery(projectId, item.itemId).data ?? []
 
   const records = inventoriesQuery.data ?? []
@@ -56,10 +53,6 @@ export function ItemDetail({
   const usedIn = whereUsedQuery.data ?? []
   const use = analysisQuery.data?.lines.find((line) => line.itemId === item.itemId)
   const movements = ledgerQuery.data?.pages[0]?.items ?? []
-  const inspections = inspectionsQuery.data ?? []
-  const failed = inspections.filter((inspection) => inspection.resultStatus === 'fail').length
-  const defects = defectsQuery.data ?? []
-  const openDefects = defects.filter((defect) => !defect.resolved).length
 
   return (
     <section
@@ -210,22 +203,6 @@ export function ItemDetail({
               waste.countLoss ? t('{quantity} short at counts', { quantity: formatQty(waste.countLoss) }) : null,
             ].filter(Boolean).join(', ')})
             {waste.value !== null ? `, ${t('worth {value}', { value: formatQty(waste.value) })}` : ''}
-          </span>
-        )}
-      </div>
-
-      <div aria-label={t('Item quality')} className="ui-ruled">
-        <strong>{t('Quality')}</strong>{' '}
-        {inspections.length === 0 && defects.length === 0 ? (
-          <span className="inspector-hint">{t('no inspections or defects')}</span>
-        ) : (
-          <span>
-            {t(inspections.length === 1 ? '{count} inspection' : '{count} inspections', { count: inspections.length })}
-            {failed > 0 && <span className="ui-danger"> ({t('{count} failed', { count: failed })})</span>}
-            {inspections[0] && `, ${t('latest {type} {result} on {date}', { type: inspections[0].inspectionType, result: nameOf('inspectionResult', inspections[0].resultStatus), date: new Date(inspections[0].inspectedAt).toLocaleDateString(dateLocale()) })}`}
-            {' · '}
-            {t(defects.length === 1 ? '{count} defect' : '{count} defects', { count: defects.length })}
-            {openDefects > 0 && <span className="ui-warning"> ({t('{count} open', { count: openDefects })})</span>}
           </span>
         )}
       </div>

@@ -14,13 +14,15 @@ import type {
   PurchaseReturnDto,
   PurchaseReturnInput,
 } from '../../../entities/purchasing/api/usePurchaseOrders'
-import type { NonconformityDto } from '../../../entities/quality/api/useNonconformities'
 import { formatQty } from '../../../shared/lib/formatQty'
 import type { InventoryDto, ItemDto, MaterialRequirementDto } from '../../../shared/types/api'
 import { isActiveItem } from './itemStatusModel'
 import { packsFor } from './stockAlertModel'
 import { savedAtText } from './versionHistoryModel'
 import { t } from '../../../shared/i18n/t'
+
+/** What a return names of a nonconformity, which the MES keeps. */
+export type NonconformityDto = { nonconformityId: string; ncrNo: string; title: string; itemCode: string | null; lotNo: string | null }
 
 /** docs/domain/purchasing.md PO3-PO4, in the order they come. */
 export const PURCHASE_STATUSES: PurchaseOrderStatus[] = ['draft', 'ordered', 'received', 'closed', 'cancelled']

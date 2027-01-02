@@ -5,7 +5,7 @@ import type {
   PurchaseOrderLineDto,
   PurchaseReturnDto,
 } from '../../../entities/purchasing/api/usePurchaseOrders'
-import type { NonconformityDto } from '../../../entities/quality/api/useNonconformities'
+import type { NonconformityDto } from './purchaseOrderModel'
 import type { InventoryDto } from '../../../shared/types/api'
 import {
   EMPTY_ORDER_FORM,

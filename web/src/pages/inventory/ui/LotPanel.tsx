@@ -3,11 +3,7 @@ import {
   readEveryLot, useCloseLotMutation, useCreateLotMutation, useLotPages, useLotQuery, useLotTraceQuery, useReleaseLotMutation,
   useReopenLotMutation, type LotSearch,
 } from '../../../entities/inventory/api/useLots'
-import { useItemStockQuery } from '../../../entities/inventory/api/useInventoriesQuery'
 import { useMatchingPurchaseOrdersQuery } from '../../../entities/purchasing/api/usePurchaseOrders'
-import { receiptCheckText } from '../../../entities/quality/model/standardModel'
-import { QualitySection } from '../../../entities/quality/ui/QualitySection'
-import { ReceiptChecklist } from '../../../entities/quality/ui/ReceiptChecklist'
 import type { ItemDto, LotDto } from '../../../shared/types/api'
 import { errorMessage } from '../../../shared/lib/errorMessage'
 import { formatQty } from '../../../shared/lib/formatQty'
@@ -39,7 +35,6 @@ export function LotPanel({ projectId, items }: { projectId: string; items: ItemD
   const filtering = Object.values(asked).some(Boolean) || Boolean(search.input)
   const lotsQuery = useLotPages(projectId, asked)
   const shown = lotsQuery.data?.pages.flatMap((page) => page.items) ?? []
-  const receiptChecks = new Map(lotsQuery.data?.pages.flatMap((page) => page.receiptChecks ?? []).map((one) => [one.lotId, one]))
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The chosen LOT may be on no page shown: the outlook, a new LOT or another filter leads to it.
   const selectedQuery = useLotQuery(projectId, selectedId, shown.find((lot) => lot.lotId === selectedId))
@@ -145,9 +140,6 @@ export function LotPanel({ projectId, items }: { projectId: string; items: ItemD
                   >
                     <td className="ui-cell">
                       <code className="ui-nowrap-text">{lot.lotNo}</code>
-                      {receiptChecks.has(lot.lotId) && (
-                        <div className="ui-tiny ui-caution">{receiptCheckText(receiptChecks.get(lot.lotId)!)}</div>
-                      )}
                     </td>
                     <td className="ui-cell">{itemLabel.get(lot.itemId) ?? lot.itemId}</td>
                     <td className="ui-cell ui-right">{formatQty(lot.quantityOnHand)}</td>
@@ -252,7 +244,6 @@ function LotDetail({
   const closeMutation = useCloseLotMutation(projectId)
   const releaseMutation = useReleaseLotMutation(projectId)
   const reopenMutation = useReopenLotMutation(projectId)
-  const stockQuery = useItemStockQuery(projectId, lot.itemId)
   // A LOT bought in names the orders it came on, back to the supplier (docs/domain/purchasing.md PO13).
   const origins = lotOrigins(useMatchingPurchaseOrdersQuery(projectId, { lotNo: lot.lotNo, itemId: lot.itemId }).data ?? [], lot)
 
@@ -317,11 +308,6 @@ function LotDetail({
       {releaseMutation.isError && (
         <p role="alert" className="ui-danger ui-caption">{errorMessage(releaseMutation.error, 'Failed to release LOT.')}</p>
       )}
-      {releaseMutation.data?.checkedStandards === 0 && (
-        <p role="status" className="ui-caption">
-          {t('Released without checks: this item has no required receipt standard. Add one under Quality → Inspection standards to check its next LOTs.')}
-        </p>
-      )}
       <LotReleaseHistory lotId={lot.lotId} />
       {reopenMutation.isError && (
         <p role="alert" className="ui-danger ui-caption">{errorMessage(reopenMutation.error, 'Failed to reopen LOT.')}</p>
@@ -362,21 +348,6 @@ function LotDetail({
       </ul>
 
       <LotRecall key={lot.lotId} projectId={projectId} lot={lot} />
-
-      <section aria-label={t('LOT quality')} className="ui-section--divided">
-        <h4 className="ui-mb4">{t('Quality')}</h4>
-        <ReceiptChecklist projectId={projectId} lotId={lot.lotId} itemId={lot.itemId} />
-        <QualitySection
-          projectId={projectId}
-          filter={{ lotId: lot.lotId }}
-          targets={[{ key: `lot:${lot.lotId}`, itemId: lot.itemId, lotId: lot.lotId, direction: 'lot' }]}
-          targetLabel={() => lot.lotNo}
-          productionRunId={null}
-          itemLabel={(itemId) => itemLabel.get(itemId) ?? itemId}
-          emptyHint=""
-          stock={stockQuery.data ?? []}
-        />
-      </section>
     </>
   )
 }

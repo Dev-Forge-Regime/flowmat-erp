@@ -8,6 +8,7 @@ import { currentLanguage } from './shared/i18n/language'
 import { prepareServerMessages } from './shared/i18n/serverMessages'
 import './index.css'
 import './tailwind.css'
+import './readable.css'
 
 document.documentElement.lang = currentLanguage()
 void prepareServerMessages()

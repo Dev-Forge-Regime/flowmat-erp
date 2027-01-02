@@ -18,8 +18,6 @@ import { StockAlerts } from './StockAlerts'
 import { ReorderList } from './ReorderList'
 import { StockImportPanel } from './StockImportPanel'
 import { FefoIssuePanel } from './FefoIssuePanel'
-import { OpenOrderNeeds } from './OpenOrderNeeds'
-import { ReceivedLotChecks } from './ReceivedLotChecks'
 import { errorMessage, errorStatus } from '../../../shared/lib/errorMessage'
 import { formatQty } from '../../../shared/lib/formatQty'
 import type { InventoryDto, ItemDto } from '../../../shared/types/api'
@@ -87,7 +85,6 @@ export function StockPanel({ projectId, items, unitOf }: {
   const [historyFor, setHistoryFor] = useState<string | null>(null)
   const [form, setForm] = useState<StockForm>(EMPTY_FORM)
   // The LOT stock was just added for, so its receipt checks can be recorded right away.
-  const [received, setReceived] = useState<{ lotId: string; lotNo: string; itemId: string } | null>(null)
   // A record just added, when the list is too long to end with it.
   const [added, setAdded] = useState<InventoryDto | null>(null)
   const transactionsQuery = useInventoryTransactionsQuery(historyFor)
@@ -103,7 +100,6 @@ export function StockPanel({ projectId, items, unitOf }: {
   // Read by itself: an alert opens a record that need not be on the pages loaded.
   const historyInventory = useStockRecordQuery(projectId, historyFor, inventories.find((inv) => inv.inventoryId === historyFor)).data
   const historyStock = useItemStockQuery(projectId, historyInventory?.itemId ?? '').data ?? []
-  const receivedStock = useItemStockQuery(projectId, received?.itemId ?? '').data ?? []
 
   function resetForm() {
     setForm(EMPTY_FORM)
@@ -150,7 +146,6 @@ export function StockPanel({ projectId, items, unitOf }: {
       } else {
         const created = await createMutation.mutateAsync(payload)
         setAdded(inventoriesQuery.hasNextPage ? created : null)
-        setReceived(created.lotId ? { lotId: created.lotId, lotNo: created.lotNo ?? created.lotId, itemId: created.itemId } : null)
       }
       resetForm()
     } catch {
@@ -196,7 +191,6 @@ export function StockPanel({ projectId, items, unitOf }: {
       <section className="ui-scroll-x">
         <LocationOptions projectId={projectId} />
         <ReorderList projectId={projectId} />
-        <OpenOrderNeeds projectId={projectId} />
         <StockAlerts
           projectId={projectId}
           onShowRow={(inventoryId) => {
@@ -557,10 +551,6 @@ export function StockPanel({ projectId, items, unitOf }: {
             </button>
           )}
         </form>
-        {received && !editing && (
-          <ReceivedLotChecks key={received.lotId} projectId={projectId} lot={received}
-            itemLabel={(itemId) => itemLabel.get(itemId) ?? itemId} stock={receivedStock} onClose={() => setReceived(null)} />
-        )}
       </section>
     </div>
   )

@@ -1,5 +1,4 @@
 import { showDetail, showForm, showRow } from '../../../shared/ui/stackedForm'
-import { IMPORT_GUIDE_PARAM, IMPORT_GUIDE_VALUE, importGuidePath } from '../../../features/import-guide/model/importGuide'
 import { useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import './inventory.css'
@@ -11,20 +10,12 @@ import { useUnitsQuery } from '../../../entities/catalog/api/useUnitsQuery'
 import { useMyPermissionsQuery } from '../../../entities/auth/api/useMyPermissionsQuery'
 import type { ItemDto } from '../../../shared/types/api'
 import { errorMessage } from '../../../shared/lib/errorMessage'
+import { NotHereRoute } from '../../start/ui/NotHereRoute'
 import { StockPanel } from './StockPanel'
-import { CountPanel } from './CountPanel'
-import { CountPlansPanel } from './CountPlansPanel'
-import { CountHistory } from './CountHistory'
 import { MovementsTab } from './MovementsTab'
 import { UnitsPanel } from './UnitsPanel'
 import { LotPanel } from './LotPanel'
-import { BomPanel } from './BomPanel'
-import { EquipmentPanel } from './EquipmentPanel'
 import { LocationsPanel } from './LocationsPanel'
-import { WarehouseTasksPanel } from './WarehouseTasksPanel'
-import { PurchaseOrdersPanel } from './PurchaseOrdersPanel'
-import { SuppliersPanel } from './SuppliersPanel'
-import { QualityPanel } from './QualityPanel'
 import { ItemCsvPanel } from './ItemCsvPanel'
 import { ItemDetail } from './ItemDetail'
 import { ItemInfoFields } from './ItemInfoFields'
@@ -34,7 +25,6 @@ import { StockAnalysisPanel } from './StockAnalysisPanel'
 import { StockTransfersPanel } from './StockTransfersPanel'
 import { StockValueTrend } from './StockValueTrend'
 import { StockWastePanel } from './StockWastePanel'
-import { WorkInstructionsPanel } from './WorkInstructionsPanel'
 import { nameOf, t } from '../../../shared/i18n/t'
 import { PageHeader } from '../../../shared/ui/PageHeader'
 import { RowMenu } from '../../../shared/ui/RowMenu'
@@ -45,12 +35,10 @@ import { askConfirm } from '../../../shared/ui/ask'
 import { FilterChips } from '../../../shared/ui/FilterChips'
 
 /** The tabs, gathered by kind of work (docs/design/ui-direction.md). */
+// Only the tabs that are here; the groups and labels are FlowMat's, so each area adds its own back.
 const TAB_GROUPS = [
-  { label: 'Master data', tabs: ['items', 'boms', 'units', 'instructions'] },
+  { label: 'Master data', tabs: ['items', 'units'] },
   { label: 'On hand', tabs: ['stock', 'lots', 'movements', 'locations'] },
-  { label: 'Counting', tabs: ['count', 'count-plans'] },
-  { label: 'Buying and moving', tabs: ['purchasing', 'tasks'] },
-  { label: 'Quality and equipment', tabs: ['quality', 'equipment'] },
   { label: 'Reports', tabs: ['analysis'] },
 ] as const
 const TABS = TAB_GROUPS.flatMap((group) => group.tabs)
@@ -58,18 +46,10 @@ type Tab = (typeof TABS)[number]
 const TAB_LABELS: Record<Tab, string> = {
   items: 'Items',
   stock: 'Stock',
-  tasks: 'Tasks',
-  purchasing: 'Purchasing',
-  count: 'Count',
-  'count-plans': 'Count plans',
   movements: 'Movements',
   analysis: 'Analysis',
   lots: 'LOTs',
-  quality: 'Quality',
-  boms: 'BOMs',
-  instructions: 'Instructions',
   units: 'Units',
-  equipment: 'Equipment',
   locations: 'Locations',
 }
 
@@ -79,10 +59,6 @@ export function InventoryRoute() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [itemFilter, setItemFilter] = useState<ItemFilter>(EMPTY_ITEM_FILTER)
   const requestedTab = searchParams.get('tab')
-  // Came from a flow's Start here guide: offer the way back, and keep it while the tabs change.
-  const fromWorkflow = searchParams.get('from')
-  // Came from the import guide (items → BOM → stock): the same, back to the guide.
-  const fromGuide = searchParams.get(IMPORT_GUIDE_PARAM) === IMPORT_GUIDE_VALUE
   const tab: Tab = (TABS as readonly string[]).includes(requestedTab ?? '') ? (requestedTab as Tab) : 'items'
   const itemsQuery = useItemsQuery(projectId)
   const items = itemsQuery.data ?? []
@@ -241,22 +217,13 @@ export function InventoryRoute() {
     })
   }
 
+  // A tab of FlowMat's whose panel is not here, such as the one a late delivery leads to.
+  if (requestedTab && requestedTab !== tab) return <NotHereRoute />
+
   const isPending = createMutation.isPending || updateMutation.isPending
 
   return (
-    <main className="inventory-route app-page">
-      {fromWorkflow && (
-        <>
-          <Link to={`/projects/${encodeURIComponent(projectId)}/workflows/${encodeURIComponent(fromWorkflow)}`} className="ui-back-link">{t('Back to the flow')}</Link>
-          <span className="ui-crumb-sep">·</span>
-        </>
-      )}
-      {fromGuide && (
-        <>
-          <Link to={importGuidePath(projectId)} className="ui-back-link">{t('Back to the import guide')}</Link>
-          <span className="ui-crumb-sep">·</span>
-        </>
-      )}
+    <div className="inventory-route app-page">
       <Link to="/" className="ui-back-link">{t('Back to home')}</Link>
       <PageHeader title={t('Inventory')} />
 
@@ -272,8 +239,7 @@ export function InventoryRoute() {
                 role="tab"
                 aria-selected={tab === name}
                 className="inv-tab"
-                onClick={() => setSearchParams({ ...(name === 'items' ? {} : { tab: name }), ...(fromWorkflow ? { from: fromWorkflow } : {}),
-                  ...(fromGuide ? { [IMPORT_GUIDE_PARAM]: IMPORT_GUIDE_VALUE } : {}) },
+                onClick={() => setSearchParams({ ...(name === 'items' ? {} : { tab: name }) },
                   { replace: true })}
               >
                 {name === 'items' ? t('Items ({count})', { count: items.length }) : t(TAB_LABELS[name])}
@@ -284,18 +250,6 @@ export function InventoryRoute() {
       </div>
 
       {tab === 'stock' && <StockPanel projectId={projectId} items={items} unitOf={unitOf} />}
-      {tab === 'tasks' && <WarehouseTasksPanel projectId={projectId} items={items} />}
-      {tab === 'purchasing' && <>
-        <PurchaseOrdersPanel projectId={projectId} items={items} />
-        <SuppliersPanel projectId={projectId} items={items} />
-      </>}
-      {tab === 'count' && (
-        <>
-          <CountPanel projectId={projectId} items={items} />
-          <CountHistory projectId={projectId} />
-        </>
-      )}
-      {tab === 'count-plans' && <CountPlansPanel key={projectId} projectId={projectId} items={items} />}
       {tab === 'movements' && <MovementsTab projectId={projectId} items={items} />}
       {tab === 'analysis' && (
         <>
@@ -306,11 +260,7 @@ export function InventoryRoute() {
         </>
       )}
       {tab === 'lots' && <LotPanel projectId={projectId} items={items} />}
-      {tab === 'quality' && <QualityPanel projectId={projectId} items={items} />}
-      {tab === 'boms' && <BomPanel projectId={projectId} items={items} units={units} />}
-      {tab === 'instructions' && <WorkInstructionsPanel projectId={projectId} items={items} />}
       {tab === 'units' && <UnitsPanel canManage={canManageMasterData} />}
-      {tab === 'equipment' && <EquipmentPanel projectId={projectId} />}
       {tab === 'locations' && <LocationsPanel projectId={projectId} />}
 
       {tab === 'items' && (
@@ -591,6 +541,6 @@ export function InventoryRoute() {
         </section>
       </div>
       )}
-    </main>
+    </div>
   )
 }

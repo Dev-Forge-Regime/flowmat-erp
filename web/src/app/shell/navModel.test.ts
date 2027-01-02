@@ -11,7 +11,7 @@ describe('the main menu', () => {
 
   it('has the screens that are here, and FlowMat\'s settings at FlowMat\'s own address', () => {
     const groups = navGroups('p', edition(true, true), true)
-    expect(labels(groups)).toEqual(['Start page', 'Overview', 'Settings (in FlowMat)'])
+    expect(labels(groups)).toEqual(['Start page', 'Overview', 'Inventory', 'Settings (in FlowMat)'])
     expect(groups.flatMap((group) => group.items).filter((item) => item.flowMat).map((item) => item.to)).toEqual(['/projects/p/settings'])
   })
 })

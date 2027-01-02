@@ -32,14 +32,15 @@ Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
 
 ## Screens
 
-`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
+`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell` and `web-stock` (items, units, stock, LOTs, places). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
 
 What is different in `web/` from FlowMat's screens:
 
 - `httpClient` sends accounts and projects to `/api` and everything else to `/erp-api`.
 - The menu, the routes and the start page have only what is here. An address that is not says so. Project settings and the password are links to FlowMat.
 - The overview leaves out open deals (CRM) and work orders (MES).
-- Words that only this service has are at the end of `shared/i18n/ko.ts`. Hint text is no longer faded, because it was too pale to read.
+- Items, stock and LOTs leave out inspections, receipt checks and defects (quality) and the needs of open work orders (production). Of the files that also serve equipment and workers, `versionHistoryModel` and `equipmentScheduleModel`, only the one function that is used is here.
+- Words that only this service has are at the end of `shared/i18n/ko.ts`. Secondary text is no longer faded, because it was too pale to read (`src/readable.css`).
 
 ## What is different here
 
