@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies.
+*
+!gradlew
+!build.gradle
+!settings.gradle
+!gradle.properties
+!gradle
+!modules
+!src/main
+**/build
