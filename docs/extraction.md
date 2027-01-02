@@ -24,7 +24,7 @@ FlowMat's tables for the rehearsal of the [data copy](data-copy.md) come from th
 
 ```bash
 scripts/extract/baseline.sh <FlowMat clone> <commit> project project_edition work_order production_run stock_allocation quality_inspection \
-  inspection_standard opportunity integration_job flow_rule nonconformity > src/test/resources/flowmat-source/V199.sql
+  inspection_standard opportunity integration_job flow_rule nonconformity project_product_move > src/test/resources/flowmat-source/V200.sql
 ```
 
 A pull request with extracted commits has to be **merged, not squashed**, or the next merge has no common history.
