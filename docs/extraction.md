@@ -35,7 +35,7 @@ A pull request with extracted commits has to be **merged, not squashed**, or the
 
 Commits keep their authors and dates. In messages `#12` became `FlowMat-12`, a FlowMat pull request, and names lost their `@`. References to `docs/...` in comments are to FlowMat's documents.
 
-Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
+Last taken: FlowMat `dev` at `8e716255`, modules and screens. FlowMat had one migration since the take before (V200, where an operator marks that a project's ERP moved); its table is FlowMat's, so none was needed here.
 
 ## Screens
 
@@ -50,18 +50,19 @@ What is different in `web/` from FlowMat's screens:
 - Purchase orders leave out receipt checks, and a return to a supplier cannot be tied to a nonconformity (quality). A return made in FlowMat that names one still shows its number.
 - BOMs leave out what the stock can make now and actual against planned scrap, whose figures FlowMat's production module works out. A pick list is for items, not for a work order (MES).
 - Sales orders leave out opening a quote from a deal (CRM), planning production and cancelling work orders with an order (MES).
-- Shipping also reloads what can still be held for the order (`useSalesShipments`); FlowMat shows the old amount until the page is opened again.
-- Found by clicking through the less used functions: a BOM revision's cost is read again after its lines change; the BOM line form fits its panel; LOT and where-used rows open from the keyboard; messages, import problems and the ledger's own notes that were still in English are in Korean (`errorMessage`, `ledgerNote`, `serverMessages.ko.json`).
-- Quantities typed for a shipment, a hold or an offset stay when the choices are read again (`ShipPanel`, `ReservePanel`, `OffsetForm`). FlowMat puts its suggestion back over them.
-- The item list and the stock analysis draw 200 rows at a time (`firstRows.ts`). Searching still covers all.
-- The wide tables of the cash book and the cash forecast take the keyboard, and the button that opens a customer's documents is named by the words on it.
-- Words that only this service has are at the end of `shared/i18n/ko.ts`. Secondary text is no longer faded, because it was too pale to read (`src/readable.css`).
+- Words that only this service has are at the end of `shared/i18n/ko.ts`.
+
+What was mended here first (quantities and details that stay as typed, readable secondary text, LOT rows opened by keyboard, long lists drawn 200 rows at a time) is in FlowMat too since FlowMat-585 to FlowMat-589 and FlowMat-598, and is the same there now.
+
+Files that are in no list and were copied by hand, because adding them to a list would change the commit ids: `pages/billing/model/accountCodes.ts` with its test and `entities/sales/api/useSalesShipments.test.ts`.
 
 ## What is different here
 
 - `rule`'s three contract types moved into `inventory`'s public API: three import lines in `InventoryServiceImpl`. No other line of the modules' main code changed.
 - New: the FlowMat client (`platform`, `global.flowmat`), the implementations in `project`, `WithoutRules`, `WithoutNotifications`, `UnitAccessPreparation`.
 - Not taken: accounts, login, files, mail, API document.
+- Nothing here asks whether the project's ERP moved (`ErpMoves`, FlowMat-590). That refusal keeps people off the old copy in FlowMat; this service is where the project moves to. So `StockMovementGate` is not here, and stock is moved as before.
+- Ship dates count no work orders: `WorkOrderStockSource` is implemented by FlowMat's production module, and without one nothing is taken or made. Stock, purchases, orders and LOTs that expire count as in FlowMat.
 
 ## Tests
 
@@ -71,6 +72,7 @@ Changed, apart from the base class and imports:
 
 - Five tests that call a service directly sign in through the request instead of Spring Security.
 - The two isolation sweeps and `ProjectAccessStructureTest` cover the ERP's endpoints and methods only, with limits set to what there is: 132 reads, 134 writes and at least 234 methods.
+- Copied by hand, as they are in no list: `SameVersionSavesIntegrationTest`, without its case for a project's edition, and `StockTimelineTest`. `ProjectedStockIntegrationTest` leaves out its two tests with work orders.
 - `PurchaseOrderSearchIntegrationTest` no longer inserts a nonconformity, whose table is not here.
 - **Behaviour that differs** ([ADR-001](adr/ADR-001-standalone-service.md#what-differs-from-flowmat)): `PurchaseApprovalSafetyIntegrationTest` has one test turned around, `PurchaseApprovalStageSafetyIntegrationTest` and `PurchaseApprovalOwnerTransferStageIntegrationTest` were not taken, and `OutboxIntegrationTest` expects nobody to be told.
 
