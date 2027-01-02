@@ -21,6 +21,11 @@ import { ItemDetail } from './ItemDetail'
 import { ItemInfoFields } from './ItemInfoFields'
 import { EMPTY_ITEM_INFO, itemInfoForm, itemInfoPayload } from '../model/itemInfoModel'
 import { EMPTY_ITEM_FILTER, duplicateCodes, filterItems, type ItemFilter } from '../model/listFilterModel'
+import { BomPanel } from './BomPanel'
+import { CountHistory } from './CountHistory'
+import { CountPanel } from './CountPanel'
+import { CountPlansPanel } from './CountPlansPanel'
+import { WarehouseTasksPanel } from './WarehouseTasksPanel'
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel'
 import { SuppliersPanel } from './SuppliersPanel'
 import { StockAnalysisPanel } from './StockAnalysisPanel'
@@ -34,14 +39,17 @@ import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/States'
 import { StatusBadge } from '../../../shared/ui/StatusBadge'
 import { ITEM_STATUSES, ITEM_TYPE_SUGGESTIONS, RESOURCE_CATEGORIES, itemTypeCode } from '../model/itemOptions'
 import { askConfirm } from '../../../shared/ui/ask'
+import { useFirstRows } from '../../../shared/ui/firstRows'
+import { MoreDrawn } from '../../../shared/ui/MoreDrawn'
 import { FilterChips } from '../../../shared/ui/FilterChips'
 
 /** The tabs, gathered by kind of work (docs/design/ui-direction.md). */
 // Only the tabs that are here; the groups and labels are FlowMat's, so each area adds its own back.
 const TAB_GROUPS = [
-  { label: 'Master data', tabs: ['items', 'units'] },
+  { label: 'Master data', tabs: ['items', 'boms', 'units'] },
   { label: 'On hand', tabs: ['stock', 'lots', 'movements', 'locations'] },
-  { label: 'Buying and moving', tabs: ['purchasing'] },
+  { label: 'Counting', tabs: ['count', 'count-plans'] },
+  { label: 'Buying and moving', tabs: ['purchasing', 'tasks'] },
   { label: 'Reports', tabs: ['analysis'] },
 ] as const
 const TABS = TAB_GROUPS.flatMap((group) => group.tabs)
@@ -50,7 +58,11 @@ const TAB_LABELS: Record<Tab, string> = {
   items: 'Items',
   stock: 'Stock',
   movements: 'Movements',
+  tasks: 'Tasks',
   purchasing: 'Purchasing',
+  count: 'Count',
+  'count-plans': 'Count plans',
+  boms: 'BOMs',
   analysis: 'Analysis',
   lots: 'LOTs',
   units: 'Units',
@@ -72,6 +84,10 @@ export function InventoryRoute() {
   const unitOf = (item: ItemDto | undefined) => (item?.unitId ? unitLabel.get(item.unitId) ?? '' : '')
   const canManageMasterData = useMyPermissionsQuery().data?.canManageMasterData ?? false
   const shownItems = filterItems(items, itemFilter)
+  // One just added leads, so that it is seen in a list drawn only in part.
+  const [addedId, setAddedId] = useState<string | null>(null)
+  const added = shownItems.find((item) => item.itemId === addedId)
+  const drawn = useFirstRows(added ? [added, ...shownItems.filter((item) => item !== added)] : shownItems)
 
   const createMutation = useCreateItemMutation()
   const updateMutation = useUpdateItemMutation()
@@ -191,7 +207,7 @@ export function InventoryRoute() {
           details: itemInfoPayload(form.details),
         })
       } else {
-        await createMutation.mutateAsync({
+        const made = await createMutation.mutateAsync({
           projectId,
           itemCode: form.itemCode,
           itemName: form.itemName,
@@ -205,6 +221,7 @@ export function InventoryRoute() {
           details: itemInfoPayload(form.details),
         })
         lastUnitId.current = form.unitId
+        setAddedId(made.itemId)
       }
       if (formRevision.current === submittedRevision) resetForm()
     } catch {
@@ -254,6 +271,15 @@ export function InventoryRoute() {
       </div>
 
       {tab === 'stock' && <StockPanel projectId={projectId} items={items} unitOf={unitOf} />}
+      {tab === 'tasks' && <WarehouseTasksPanel projectId={projectId} items={items} />}
+      {tab === 'count' && (
+        <>
+          <CountPanel projectId={projectId} items={items} />
+          <CountHistory projectId={projectId} />
+        </>
+      )}
+      {tab === 'count-plans' && <CountPlansPanel key={projectId} projectId={projectId} items={items} />}
+      {tab === 'boms' && <BomPanel projectId={projectId} items={items} units={units} />}
       {tab === 'movements' && <MovementsTab projectId={projectId} items={items} />}
       {tab === 'analysis' && (
         <>
@@ -372,7 +398,7 @@ export function InventoryRoute() {
                 </tr>
               </thead>
               <tbody>
-                {shownItems.map((item) => (
+                {drawn.rows.map((item) => (
                   <tr
                     key={item.itemId}
                     data-row={item.itemId}
@@ -406,6 +432,7 @@ export function InventoryRoute() {
               </tbody>
             </table>
           </div>}
+          <MoreDrawn list={drawn} />
         </section>
 
         <section ref={formRef} className="ui-panel">

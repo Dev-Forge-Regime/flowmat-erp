@@ -139,7 +139,10 @@ export function LotPanel({ projectId, items }: { projectId: string; items: ItemD
                     style={{ background: lot.lotId === selectedId ? 'var(--accent-bg)' : undefined }}
                   >
                     <td className="ui-cell">
-                      <code className="ui-nowrap-text">{lot.lotNo}</code>
+                      {/* The keyboard's way in; the press reaches the row, which opens it. */}
+                      <button type="button" data-tone="link" aria-label={t('Open {number}', { number: `LOT ${lot.lotNo}` })}>
+                        <code className="ui-nowrap-text">{lot.lotNo}</code>
+                      </button>
                     </td>
                     <td className="ui-cell">{itemLabel.get(lot.itemId) ?? lot.itemId}</td>
                     <td className="ui-cell ui-right">{formatQty(lot.quantityOnHand)}</td>

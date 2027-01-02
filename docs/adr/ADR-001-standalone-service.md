@@ -43,7 +43,7 @@ Work of its own goes on: the outbox, and the sweep that opens and closes stock a
 
 - **A company that also uses production** in FlowMat cannot use this service for its stock. Runs write their materials and output to the ledger in their own transaction, and work orders hold allocations. That needs FlowMat ADR-110 decision 5: allocations owned by inventory, and stock moves of production as requests with an answer. Both need the owner's approval.
 - So do inspections that hold a receipt's LOT, quotes won in the CRM that become orders, and file imports: FlowMat's other modules call its own ERP.
-- Everyone with data in FlowMat waits for the move of their data, which is separate work.
+- Everyone with data in FlowMat waits for the move of their data, which is separate work. A tool copies and compares it ([rehearsal](../data-copy.md)); switching is not part of it.
 
 ## Alternatives
 

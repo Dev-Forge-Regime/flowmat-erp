@@ -44,6 +44,12 @@ async function readResponseBody(res: Response): Promise<unknown> {
   }
 }
 
+/** No answer, or a proxy's own in its place: what was sent may or may not have arrived. Shown in Korean by errorMessage. */
+function unanswered(method: HttpMethod): string {
+  return method === 'GET' ? 'The server is not answering. Try again in a moment.'
+    : 'The server did not answer. Look whether it was saved before you try again.'
+}
+
 function assertCurrentSession(version: number) {
   if (version !== tokenStorage.getSessionVersion()) throw new Error('Your session changed. Please try again.')
 }
@@ -55,7 +61,7 @@ async function requestInternal<T>(method: HttpMethod, path: string, body: unknow
     headers: buildHeaders(),
     credentials: 'same-origin',
     body: rawJson ? body as string : body !== undefined ? JSON.stringify(body) : undefined,
-  })
+  }).catch((failure: unknown) => { throw failure instanceof TypeError ? new Error(unanswered(method)) : failure })
   assertCurrentSession(sessionVersion)
 
   const payload = await readResponseBody(res)
@@ -73,6 +79,7 @@ async function requestInternal<T>(method: HttpMethod, path: string, body: unknow
     const message =
       isApiEnvelope(payload) && typeof payload.message === 'string' && payload.message.trim().length > 0
         ? payload.message
+        : res.status >= 502 && res.status <= 504 ? unanswered(method)
         : typeof payload === 'string' && payload.trim().length > 0
           ? payload
           : `Request failed with status ${res.status}`

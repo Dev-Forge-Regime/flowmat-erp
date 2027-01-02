@@ -5,7 +5,7 @@ import { t } from '../../../shared/i18n/t'
 export function NotHereRoute() {
   return <div className="app-page">
     <h1>{t('This screen is not here')}</h1>
-    <p>{t('The screens of this ERP are being added one area at a time. The address may also be wrong.')}</p>
+    <p>{t('This ERP has no screens for production, quality or equipment; they are in FlowMat. The address may also be wrong.')}</p>
     <p><Link to="/">{t('Go to home')}</Link></p>
   </div>
 }

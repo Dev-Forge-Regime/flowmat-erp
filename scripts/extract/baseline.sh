@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Writes V1__erp_baseline.sql: the ERP modules' tables as FlowMat's migrations leave them (docs/extraction.md).
 #   scripts/extract/baseline.sh <FlowMat clone> <commit> > src/main/resources/db/migration/V1__erp_baseline.sql
+# More tables of FlowMat can be named after the commit: that is how src/test/resources/flowmat-source/ is written, FlowMat's side
+# of the rehearsal of docs/data-copy.md.
 # Uses a throwaway Postgres container. Only until V1 reached main; after that a change is a new migration.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,7 +28,8 @@ last=
 # The tables the modules' entities are kept in, and the outbox.
 tables=$( { while read -r module; do
 		grep -rhoE '@Table\(name ?= ?"[a-z_]+"' "$repo/modules/$module/src/main" || true
-	done < "$here/modules.txt"; grep -rhoE '@Table\(name ?= ?"[a-z_]+"' "$repo/modules/platform/src/main"; } | sed -E 's/.*"(.*)"/\1/' | sort -u)
+	done < "$here/modules.txt"; grep -rhoE '@Table\(name ?= ?"[a-z_]+"' "$repo/modules/platform/src/main"; printf '%s\n' "${@:3}"; } |
+	sed -E 's/.*"(.*)"/\1/' | sort -u)
 
 python3 - "$box" "$commit" "$(git -C "$source" ls-tree --name-only "$commit:$migrations" | sort -V | tail -1 | sed -E 's/__.*//')" $tables <<'PY'
 import re, subprocess, sys
