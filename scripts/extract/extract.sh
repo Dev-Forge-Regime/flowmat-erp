@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Takes the ERP modules out of FlowMat with their history, as a branch of this repository (docs/extraction.md).
-#   scripts/extract/extract.sh <FlowMat clone> <commit> [branch]
+#   scripts/extract/extract.sh <FlowMat clone> <commit> [area]
+# Without an area the service's modules, as the branch flowmat-history. An area is a list of screens beside this file, such as
+# web-shell for web-shell.txt, and gets a history and a branch of its own (flowmat-web-shell): a file is in one list only.
 # The same commit gives the same commit ids, so running it again at a later one adds to the branch, and merging the
 # branch brings only what is new. Changing the lists beside this file changes the ids: add to them only on purpose.
 set -euo pipefail
@@ -8,7 +10,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 source=$(cd "$1" && pwd)
 commit=$(git -C "$source" rev-parse --verify "$2^{commit}")
-branch=${3:-flowmat-history}
+area=${3:-}
+branch=flowmat-${area:-history}
+[ -z "$area" ] || [ -f "$here/$area.txt" ] || { echo "There is no list $area.txt." >&2; exit 1; }
 [ "$(git -C "$source" rev-parse --is-shallow-repository)" = false ] || { echo "The FlowMat clone has to have its whole history." >&2; exit 1; }
 
 python3 -c "import importlib.metadata as m, sys; sys.exit(m.version('git-filter-repo') != '2.47.0')" 2>/dev/null ||
@@ -23,6 +27,10 @@ git -C "$work/flowmat" fetch -q --no-tags "file://$source" "$commit:refs/heads/e
 java=src/main/java/org/myweb/flowmat
 tests=src/test/java/org/myweb/flowmat
 {
+if [ -n "$area" ]; then
+	sed "s#^#flowmat_frontend/src/#" "$here/$area.txt"
+	echo "flowmat_frontend/==>web/"
+else
 	while read -r module; do
 		for root in "" flowmat_backend/; do
 			echo "${root}${java}/domain/${module}/"
@@ -38,6 +46,7 @@ tests=src/test/java/org/myweb/flowmat
 		for root in "" flowmat_backend/; do echo "${root}${tests}/${file}"; done
 	done < "$here/tests.txt"
 	echo "flowmat_backend/==>"
+fi
 } > "$work/paths"
 
 # The owner's own addresses become the GitHub one. They are read from FlowMat's history, so none is written here.
