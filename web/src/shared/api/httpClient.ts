@@ -1,3 +1,4 @@
+import { t } from '../i18n/t'
 import { normalizeUiError } from '../lib/normalizeUiError'
 import type { ApiEnvelope } from '../types/api'
 import { refreshAccessToken, tokenStorage } from '../../entities/auth/lib/authSession'
@@ -50,6 +51,11 @@ function unanswered(method: HttpMethod): string {
     : 'The server did not answer. Look whether it was saved before you try again.'
 }
 
+/** A connection that fails, before or while the answer is read, is the browser's TypeError in the browser's own words. */
+function noAnswer(method: HttpMethod) {
+  return (failure: unknown): never => { throw failure instanceof TypeError ? new Error(unanswered(method)) : failure }
+}
+
 function assertCurrentSession(version: number) {
   if (version !== tokenStorage.getSessionVersion()) throw new Error('Your session changed. Please try again.')
 }
@@ -61,10 +67,10 @@ async function requestInternal<T>(method: HttpMethod, path: string, body: unknow
     headers: buildHeaders(),
     credentials: 'same-origin',
     body: rawJson ? body as string : body !== undefined ? JSON.stringify(body) : undefined,
-  }).catch((failure: unknown) => { throw failure instanceof TypeError ? new Error(unanswered(method)) : failure })
+  }).catch(noAnswer(method))
   assertCurrentSession(sessionVersion)
 
-  const payload = await readResponseBody(res)
+  const payload = await readResponseBody(res).catch(noAnswer(method))
   assertCurrentSession(sessionVersion)
 
   if (!retried && res.status === 401 && !path.startsWith('/auth/')) {

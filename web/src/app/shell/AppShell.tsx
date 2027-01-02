@@ -7,6 +7,7 @@ import { useProjectsQuery } from '../../entities/project/api/useProjectsQuery'
 import { t } from '../../shared/i18n/t'
 import { mayLeave } from '../../shared/lib/leaveGuard'
 import { ThemeModeControl } from '../providers/ThemeModeControl'
+import { MovedNotice } from './MovedNotice'
 import { navGroups, pathInProject } from './navModel'
 import './shell.css'
 
