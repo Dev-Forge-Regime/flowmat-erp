@@ -56,11 +56,12 @@ import org.myweb.flowmat.global.id.IdGenerator;
 
 import org.myweb.flowmat.global.security.JwtProvider;
 
+import org.myweb.flowmat.standin.SignedIn;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -624,13 +625,9 @@ class BomItemLifecycleConcurrencyRegressionIntegrationTest extends IntegrationTe
 
     private Result asOwner(Runnable operation) {
 
-        var previous = SecurityContextHolder.getContext();
+        var previous = RequestContextHolder.getRequestAttributes();
 
-        var context = SecurityContextHolder.createEmptyContext();
-
-        context.setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
-
-        SecurityContextHolder.setContext(context);
+        SignedIn.as(DEMO_OWNER);
 
         try {
 
@@ -644,7 +641,7 @@ class BomItemLifecycleConcurrencyRegressionIntegrationTest extends IntegrationTe
 
         } finally {
 
-            SecurityContextHolder.setContext(previous);
+            RequestContextHolder.setRequestAttributes(previous);
 
         }
 

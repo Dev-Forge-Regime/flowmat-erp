@@ -25,9 +25,10 @@ import org.myweb.flowmat.domain.project.application.ProjectAccessService;
 import org.myweb.flowmat.global.exception.BusinessException;
 import org.myweb.flowmat.global.exception.ErrorCode;
 import org.myweb.flowmat.global.security.JwtProvider;
+import org.myweb.flowmat.standin.SignedIn;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -263,17 +264,15 @@ class ItemMutationConcurrencyRegressionIntegrationTest extends IntegrationTestSu
     }
 
     private Result asOwner(Runnable operation) {
-        var previous = SecurityContextHolder.getContext();
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
-        SecurityContextHolder.setContext(context);
+        var previous = RequestContextHolder.getRequestAttributes();
+        SignedIn.as(DEMO_OWNER);
         try {
             operation.run();
             return new Result(true, null);
         } catch (BusinessException error) {
             return new Result(false, error.getErrorCode());
         } finally {
-            SecurityContextHolder.setContext(previous);
+            RequestContextHolder.setRequestAttributes(previous);
         }
     }
 

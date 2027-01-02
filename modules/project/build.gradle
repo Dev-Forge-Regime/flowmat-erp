@@ -1,0 +1,4 @@
+// What the ERP asks FlowMat about projects.
+dependencies {
+	implementation project(':modules:platform')
+}

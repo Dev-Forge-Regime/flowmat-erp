@@ -100,15 +100,13 @@ class OutboxIntegrationTest extends IntegrationTestSupport {
         assertEquals(bread, payload.path("lines").get(0).path("itemId").asText());
         assertEquals(DEMO_OWNER, payload.path("confirmedBy").asText());
 
-        // Delivered: the confirmer is told 7 are left to plan (3 in stock); delivering again tells no one more.
+        // Delivered once. Nobody is told what is left to plan: work outside a request cannot ask FlowMat whether the project uses
+        // production, which is not here either (docs/adr/ADR-001).
         drain();
         assertEquals("delivered", jdbc.queryForObject("select status from outbox_event where aggregate_id = ?", String.class, orderId));
-        List<JsonNode> told = notices(orderId);
-        assertEquals(1, told.size());
-        assertTrue(told.get(0).path("body").asText().contains("bread 7"), told.get(0).toString());
         jdbc.update("update outbox_event set status = 'pending', next_attempt_at = now() where aggregate_id = ?", orderId);
         drain();
-        assertEquals(1, notices(orderId).size());
+        assertEquals(0, notices(orderId).size());
         assertEquals(1, jdbc.queryForObject("select count(*) from outbox_delivery d join outbox_event e using (event_id) "
             + "where e.aggregate_id = ?", Integer.class, orderId));
 

@@ -7,12 +7,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.myweb.flowmat.global.security.AuthUser;
 import org.slf4j.MDC;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/** Gives every request an id, in its answer and in each log line. Who calls is not known here: FlowMat is asked later. */
+@Component
 public class RequestCorrelationFilter extends OncePerRequestFilter {
 
     private static final String REQUEST_ID_HEADER = "X-Request-Id";
@@ -34,9 +34,6 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
         MDC.put("method", request.getMethod());
         MDC.put("path", request.getRequestURI());
         putIfPresent("projectId", firstNonBlank(request.getHeader("X-Project-Id"), request.getParameter("projectId")));
-        putIfPresent("workflowId", firstNonBlank(request.getHeader("X-Workflow-Id"), request.getParameter("workflowId")));
-        putIfPresent("runId", firstNonBlank(request.getHeader("X-Run-Id"), request.getParameter("runId")));
-        putIfPresent("userId", resolveUserId());
 
         try {
             filterChain.doFilter(request, response);
@@ -49,18 +46,6 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
         if (value != null) {
             MDC.put(key, value);
         }
-    }
-
-    private String resolveUserId() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null) {
-            return null;
-        }
-        Object principal = authentication.getPrincipal();
-        if (principal instanceof AuthUser authUser && authUser.getUserId() != null) {
-            return authUser.getUserId();
-        }
-        return normalize(authentication.getName());
     }
 
     private String firstNonBlank(String first, String second) {

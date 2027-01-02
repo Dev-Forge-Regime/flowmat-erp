@@ -16,10 +16,11 @@ import org.myweb.flowmat.domain.catalog.api.dto.request.ItemCreateRequest;
 import org.myweb.flowmat.domain.catalog.api.dto.request.ItemUpdateRequest;
 import org.myweb.flowmat.domain.catalog.application.ItemService;
 import org.myweb.flowmat.global.security.JwtProvider;
+import org.myweb.flowmat.standin.SignedIn;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -78,11 +79,11 @@ class CatalogIdentityCommitRegressionIntegrationTest extends IntegrationTestSupp
     }
 
     private String create(ItemCreateRequest request) {
-        SecurityContextHolder.getContext().setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
+        SignedIn.as(DEMO_OWNER);
         try {
             return items.createItem(request).itemId();
         } finally {
-            SecurityContextHolder.clearContext();
+            RequestContextHolder.resetRequestAttributes();
         }
     }
 
@@ -100,7 +101,7 @@ class CatalogIdentityCommitRegressionIntegrationTest extends IntegrationTestSupp
     }
 
     private boolean runInTransaction(Runnable operation, CyclicBarrier beforeCommit) {
-        SecurityContextHolder.getContext().setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
+        SignedIn.as(DEMO_OWNER);
         try {
             return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> {
                 operation.run();
@@ -115,7 +116,7 @@ class CatalogIdentityCommitRegressionIntegrationTest extends IntegrationTestSupp
         } catch (DataIntegrityViolationException conflict) {
             return false;
         } finally {
-            SecurityContextHolder.clearContext();
+            RequestContextHolder.resetRequestAttributes();
         }
     }
 

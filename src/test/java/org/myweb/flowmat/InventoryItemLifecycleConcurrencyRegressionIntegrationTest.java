@@ -25,20 +25,19 @@ import org.myweb.flowmat.domain.inventory.api.dto.request.InventoryAdjustRequest
 import org.myweb.flowmat.domain.inventory.api.dto.request.StockImportRequest;
 import org.myweb.flowmat.domain.inventory.application.InventoryService;
 import org.myweb.flowmat.domain.inventory.application.StockImportService;
-import org.myweb.flowmat.domain.project.application.ProjectService;
-import org.myweb.flowmat.domain.project.api.dto.request.ProjectCreateRequest;
 import org.myweb.flowmat.domain.purchasing.application.PurchaseOrderService;
 import org.myweb.flowmat.domain.purchasing.api.dto.request.PurchaseOrderRequest;
 import org.myweb.flowmat.domain.purchasing.api.dto.request.PurchaseReceiptRequest;
 import org.myweb.flowmat.domain.purchasing.api.dto.response.PurchaseOrderResponse;
-import org.myweb.flowmat.domain.rule.application.publicapi.FlowRuleEngineService;
-import org.myweb.flowmat.domain.rule.application.publicapi.RuleEvaluationContext;
+import org.myweb.flowmat.domain.inventory.application.publicapi.FlowRuleEngineService;
+import org.myweb.flowmat.domain.inventory.application.publicapi.RuleEvaluationContext;
 import org.myweb.flowmat.global.exception.BusinessException;
 import org.myweb.flowmat.global.exception.ErrorCode;
 import org.myweb.flowmat.global.security.JwtProvider;
+import org.myweb.flowmat.standin.SignedIn;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -51,7 +50,6 @@ class InventoryItemLifecycleConcurrencyRegressionIntegrationTest extends Integra
     @Autowired private ItemService items;
     @Autowired private CatalogQuery catalog;
     @Autowired private StockImportService imports;
-    @Autowired private ProjectService projects;
     @Autowired private PurchaseOrderService purchases;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
@@ -250,10 +248,9 @@ class InventoryItemLifecycleConcurrencyRegressionIntegrationTest extends Integra
     }
 
     private String project() {
-        AtomicReference<String> result = new AtomicReference<>();
-        assertThat(asOwner(() -> result.set(projects.createProject(new ProjectCreateRequest("Lifecycle test", DEMO_OWNER, null, null))
-            .projectId())).saved()).isTrue();
-        return result.get();
+        String id = UUID.randomUUID().toString();
+        jdbc.update("insert into project(project_id,project_name,owner_id) values (?,'Lifecycle test',?)", id, DEMO_OWNER);
+        return id;
     }
 
     private Outcome competingWithStock(String item, Runnable change) throws Exception {
@@ -308,17 +305,15 @@ class InventoryItemLifecycleConcurrencyRegressionIntegrationTest extends Integra
     }
 
     private Result asOwner(Runnable operation) {
-        var previous = SecurityContextHolder.getContext();
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
-        SecurityContextHolder.setContext(context);
+        var previous = RequestContextHolder.getRequestAttributes();
+        SignedIn.as(DEMO_OWNER);
         try {
             operation.run();
             return new Result(true, null);
         } catch (BusinessException error) {
             return new Result(false, error.getErrorCode());
         } finally {
-            SecurityContextHolder.setContext(previous);
+            RequestContextHolder.setRequestAttributes(previous);
         }
     }
 

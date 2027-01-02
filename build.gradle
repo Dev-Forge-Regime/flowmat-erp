@@ -1,0 +1,130 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.1'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
+}
+
+// The bounded-context modules (settings.gradle). Each declares what it builds against in its own build.gradle.
+def contextModules = subprojects.findAll { it.path.startsWith(':modules:') }
+
+allprojects {
+	group = 'org.myweb'
+	version = '0.0.1-SNAPSHOT'
+
+	repositories {
+		mavenCentral()
+	}
+}
+
+configure(contextModules) {
+	apply plugin: 'java-library'
+	apply plugin: 'io.spring.dependency-management'
+
+	// Unique jar names inside the Boot jar's BOOT-INF/lib.
+	base {
+		archivesName = "flowmat-erp-${project.name}"
+	}
+
+	dependencyManagement {
+		imports {
+			mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+		}
+	}
+}
+
+configure([rootProject] + contextModules) {
+	java {
+		toolchain {
+			languageVersion = JavaLanguageVersion.of(21)
+		}
+	}
+
+	tasks.withType(JavaCompile).configureEach {
+		options.compilerArgs += ['-parameters']
+	}
+
+	// The modules run in one Spring application, so they compile against the application's library set.
+	dependencies {
+		implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+		implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+		implementation 'org.springframework.boot:spring-boot-starter-flyway'
+		implementation 'org.flywaydb:flyway-database-postgresql'
+		implementation 'org.springframework.boot:spring-boot-starter-actuator'
+		implementation 'org.springframework.boot:spring-boot-starter-validation'
+		// Boot 4 moved to Jackson 3; the modules and their JSON contract are on Jackson 2, as in FlowMat.
+		implementation 'org.springframework.boot:spring-boot-jackson2'
+
+		runtimeOnly 'org.postgresql:postgresql'
+
+		// One annotation of the API document, which this service does not serve.
+		compileOnly 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.36'
+		compileOnly 'org.projectlombok:lombok'
+		annotationProcessor 'org.projectlombok:lombok'
+	}
+}
+
+dependencies {
+	contextModules.each { module ->
+		implementation project(module.path)
+	}
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	// ItemDisposalCostPrecisionRegressionIntegrationTest reads the API document's schema of a body.
+	testImplementation 'io.swagger.core.v3:swagger-core-jakarta:2.2.36'
+	testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
+	testImplementation 'org.junit.platform:junit-platform-launcher'
+	testCompileOnly 'org.projectlombok:lombok'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	maxHeapSize = '2g'
+	systemProperty 'spring.test.context.cache.maxSize', '4'
+	// Each fork starts a Postgres of its own.
+	maxParallelForks = providers.gradleProperty('test.forks').map { it as int }.getOrElse(2)
+	// The architecture tests read the modules' build files and sources.
+	inputs.files(file('settings.gradle'), fileTree('modules') { include '*/build.gradle' }).withPropertyName('moduleBuildFiles')
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// The tests live in this project and exercise every module, so coverage is reported and checked over all of them.
+def moduleClasses = files(contextModules.collect { it.layout.buildDirectory.dir('classes/java/main') })
+def moduleSources = files(contextModules.collect { it.file('src/main/java') })
+[tasks.named('jacocoTestReport'), tasks.named('jacocoTestCoverageVerification')].each { coverageTask ->
+	coverageTask.configure {
+		dependsOn tasks.named('test')
+		classDirectories.from(moduleClasses)
+		sourceDirectories.from(moduleSources)
+	}
+}
+
+tasks.named('jacocoTestReport') {
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+// The coverage floor of CONTRIBUTING.md: lines 45 %, branches 30 %. Do not lower it.
+tasks.named('jacocoTestCoverageVerification') {
+	violationRules {
+		rule {
+			limit {
+				counter = 'LINE'
+				value = 'COVEREDRATIO'
+				minimum = 0.45
+			}
+			limit {
+				counter = 'BRANCH'
+				value = 'COVEREDRATIO'
+				minimum = 0.30
+			}
+		}
+	}
+}

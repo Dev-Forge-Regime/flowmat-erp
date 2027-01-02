@@ -25,9 +25,10 @@ import org.myweb.flowmat.domain.inventory.application.InventoryTransactionServic
 import org.myweb.flowmat.domain.inventory.application.LotReleaseHistoryService;
 import org.myweb.flowmat.domain.inventory.application.LotService;
 import org.myweb.flowmat.global.security.JwtProvider;
+import org.myweb.flowmat.standin.SignedIn;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -218,14 +219,12 @@ class LotReopenCachedStockRegressionIntegrationTest extends IntegrationTestSuppo
     }
 
     private <T> T asOwner(Supplier<T> action) {
-        var previous = SecurityContextHolder.getContext();
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(jwt.getAuthentication(jwt.generateAccessToken(DEMO_OWNER)));
-        SecurityContextHolder.setContext(context);
+        var previous = RequestContextHolder.getRequestAttributes();
+        SignedIn.as(DEMO_OWNER);
         try {
             return action.get();
         } finally {
-            SecurityContextHolder.setContext(previous);
+            RequestContextHolder.setRequestAttributes(previous);
         }
     }
 

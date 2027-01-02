@@ -130,8 +130,12 @@ class PurchaseApprovalSafetyIntegrationTest extends IntegrationTestSupport {
         assertEquals(1L, visible);
     }
 
+    /**
+     * Not as in FlowMat, which checks again once the order is free and refuses: here that would ask over the network while the order is
+     * locked (docs/adr/ADR-001). The former owner's next request is refused.
+     */
     @Test
-    void anApprovalWaitingForTheOrderRechecksItsFormerOwnersRemovedMembership() throws Exception {
+    void anApprovalWaitingForTheOrderIsDecidedByTheRightsItsCallerCameInWith() throws Exception {
         Fixture fixture = fixture();
         String newOwner = user();
         member(fixture.project(), newOwner, "editor");
@@ -152,15 +156,12 @@ class PurchaseApprovalSafetyIntegrationTest extends IntegrationTestSupport {
                 return request;
             });
             assertNotNull(waiting);
-            assertStatus(403, waiting.get(15, TimeUnit.SECONDS));
-            JsonNode rejected = data(call(fixture.editor(), get(fixture.path()), null));
-            assertTrue(rejected.path("approvedBy").isNull());
-            assertTrue(rejected.path("approvedAt").isNull());
-            assertEquals(0, approvalNotificationCount(fixture));
-            JsonNode approved = data(call(newOwner, post(fixture.path() + "/approve"), null));
-            assertEquals(newOwner, approved.path("approvedBy").asText());
-            assertFalse(approved.path("approvedAt").isNull());
+            JsonNode approved = data(waiting.get(15, TimeUnit.SECONDS));
+            assertEquals(fixture.owner(), approved.path("approvedBy").asText());
+            assertStatus(403, call(fixture.owner(), post(fixture.path() + "/approve"), null));
+            assertStatus(403, call(fixture.owner(), get(fixture.path()), null));
             assertEquals(1, approvalNotificationCount(fixture));
+            assertEquals(fixture.owner(), data(call(newOwner, get(fixture.path()), null)).path("approvedBy").asText());
         } finally {
             finish(pool);
         }

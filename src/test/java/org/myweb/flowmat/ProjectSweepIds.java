@@ -14,6 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.method.HandlerMethod;
 
 /**
  * What {@link ProjectIsolationSweepIntegrationTest} and {@link ProjectWriteIsolationSweepIntegrationTest} share: the
@@ -23,7 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
  */
 final class ProjectSweepIds {
 
-    /** Seeded by V2__seed_demo.sql. */
+    /** Seeded by db/flowmat. */
     static final String DEMO_ITEM = "itm_demo_mix_output";
 
     static final Pattern VARIABLE = Pattern.compile("\\{([A-Za-z0-9_]+)(?::[^}]*)?}");
@@ -33,6 +34,11 @@ final class ProjectSweepIds {
     private final String project;
     private final Map<String, String> found = new LinkedHashMap<>();
     private final List<String[]> preferred = new ArrayList<>();
+
+    /** Whether the service itself answers here, rather than the made-up FlowMat of these tests. */
+    static boolean ofTheErp(HandlerMethod handler) {
+        return handler.getBeanType().getPackageName().startsWith("org.myweb.flowmat.domain.");
+    }
 
     /**
      * @param projectCondition {@code "= ?"} for rows of {@code project}, {@code "<> ?"} for rows of any other project
@@ -59,22 +65,11 @@ final class ProjectSweepIds {
         }
         String[] source = switch (name) {
             case "projectId" -> new String[] {null, IntegrationTestSupport.DEMO_PROJECT};
-            case "workflowId" -> new String[] {null, IntegrationTestSupport.DEMO_WORKFLOW};
-            case "processId", "fromProcessId", "toProcessId" -> new String[] {null, "prc_demo_input"};
-            case "processIoId", "ioId" -> new String[] {null, "pio_demo_input_out"};
-            case "connectionId" -> new String[] {null, "pcn_demo_input_to_mix"};
             case "itemId", "targetItemId" -> new String[] {null, DEMO_ITEM};
             case "userId" -> new String[] {null, IntegrationTestSupport.DEMO_OWNER};
             case "bomId" -> new String[] {"bom_header", "bom_id"};
             case "lotId" -> new String[] {"lot_master", "lot_id"};
-            case "ruleId" -> new String[] {"flow_rule", "rule_id"};
-            case "revisionId", "fromRevisionId", "toRevisionId" -> new String[] {"workflow_revision", "workflow_revision_id"};
-            case "profileId" -> new String[] {"connector_profile", "profile_id"};
-            case "jobId" -> new String[] {"integration_job", "job_id"};
-            case "instructionId" -> new String[] {"work_instruction", "instruction_id"};
             case "planId" -> pattern.startsWith("/inventory-count-plans") ? new String[] {"inventory_count_plan", "plan_id"} : null;
-            case "scheduleId" -> pattern.startsWith("/projects/") ? new String[] {"worker_schedule", "schedule_id"} : null;
-            case "stepId" -> pattern.startsWith("/flow-runs/") ? new String[] {"flow_run_step", "step_id"} : guess(name);
             case "invoiceId" -> pattern.startsWith("/sales-invoices") ? new String[] {"sales_invoice", "invoice_id"}
                 : pattern.startsWith("/purchase-invoices") ? new String[] {"purchase_invoice", "invoice_id"} : null;
             case "paymentId" -> pattern.startsWith("/customer-payments") ? new String[] {"customer_payment", "payment_id"}
@@ -97,21 +92,15 @@ final class ProjectSweepIds {
         return new String[] {column.substring(0, column.length() - 3), column};
     }
 
-    /** One id from the table whose project (its own, its workflow's or its flow run's) meets the condition. */
+    /** One id from the table whose own project meets the condition. */
     private String row(String table, String column) {
         List<String> columns = jdbc.queryForList("select column_name from information_schema.columns where table_schema='public' "
-            + "and table_name=? and column_name in (?, 'project_id', 'workflow_id', 'flow_run_id')", String.class, table, column);
+            + "and table_name=? and column_name in (?, 'project_id')", String.class, table, column);
         if (!columns.contains(column)) return null;
         String sql;
         if (columns.contains("project_id")) {
             sql = "select t." + column + "::text from " + table + " t where t.project_id is not null and t.project_id "
                 + projectCondition + " order by 1 limit 1";
-        } else if (columns.contains("workflow_id")) {
-            sql = "select t." + column + "::text from " + table + " t join workflow w on w.workflow_id = t.workflow_id "
-                + "where w.project_id " + projectCondition + " order by 1 limit 1";
-        } else if (columns.contains("flow_run_id") && !"flow_run".equals(table)) {
-            sql = "select t." + column + "::text from " + table + " t join flow_run r on r.flow_run_id = t.flow_run_id "
-                + "join workflow w on w.workflow_id = r.workflow_id where w.project_id " + projectCondition + " order by 1 limit 1";
         } else {
             return null;
         }
@@ -133,14 +122,9 @@ final class ProjectSweepIds {
     static void seedRows(MockMvc mockMvc, ObjectMapper objectMapper, String ownerBearer, String code) throws Exception {
         String project = IntegrationTestSupport.DEMO_PROJECT;
         for (Map.Entry<String, Map<String, Object>> seed : Map.<String, Map<String, Object>>of(
-            "/equipments", Map.of("projectId", project, "equipmentCode", code.toUpperCase(), "equipmentName", code,
-                "equipmentType", "machine"),
-            "/work-orders", Map.of("projectId", project, "workOrderTitle", code),
             "/lots", Map.of("projectId", project, "itemId", DEMO_ITEM, "lotNo", code.toUpperCase()),
             "/boms", Map.of("projectId", project, "targetItemId", DEMO_ITEM, "bomName", code, "baseQuantity", 1,
-                "baseUnit", "ea"),
-            "/flow-rules", Map.of("projectId", project, "targetType", "workflow", "targetId", IntegrationTestSupport.DEMO_WORKFLOW,
-                "ruleName", code, "conditionExpression", "a > 1")).entrySet()) {
+                "baseUnit", "ea")).entrySet()) {
             seed(mockMvc, objectMapper, ownerBearer, seed.getKey(), seed.getValue());
         }
         // Money in and out: the payments name a partner, so that one comes first.

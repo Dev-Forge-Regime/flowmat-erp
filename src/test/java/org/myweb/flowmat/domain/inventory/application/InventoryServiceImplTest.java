@@ -22,7 +22,7 @@ import org.myweb.flowmat.domain.inventory.api.dto.request.InventoryAdjustRequest
 import org.myweb.flowmat.domain.inventory.domain.entity.Inventory;
 import org.myweb.flowmat.domain.inventory.repository.InventoryRepository;
 import org.myweb.flowmat.domain.project.application.ProjectAccessService;
-import org.myweb.flowmat.domain.rule.application.publicapi.FlowRuleEngineService;
+import org.myweb.flowmat.domain.inventory.application.publicapi.FlowRuleEngineService;
 import org.myweb.flowmat.global.exception.BusinessException;
 import org.myweb.flowmat.global.exception.ErrorCode;
 import org.myweb.flowmat.global.id.IdGenerator;

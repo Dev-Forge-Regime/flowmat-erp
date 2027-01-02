@@ -66,10 +66,7 @@ class PurchaseOrderSearchIntegrationTest extends IntegrationTestSupport {
             insert into purchase_receipt(receipt_id, purchase_order_id, line_id, request_id, quantity, inventory_id, lot_no, received_by, received_at)
             select ? || '-r' || g, ? || '-' || g, ? || '-l' || g, gen_random_uuid(), 10, ?, 'Lot-' || g, ?, now() from generate_series(1, 210) g
             """, project, project, project, project + "-stock", DEMO_OWNER);
-        jdbc.update("""
-            insert into nonconformity(nonconformity_id, project_id, ncr_no, title, severity, raised_by, raised_at)
-            values (?, ?, 'NCR-0001', 'Wet', 'minor', ?, now())
-            """, project + "-ncr", project, DEMO_OWNER);
+        // The nonconformity the return names is quality's, so here it is only an id.
         jdbc.update("""
             insert into purchase_return(return_id, purchase_order_id, line_id, request_id, quantity, inventory_id, reason, returned_by, returned_at,
                 nonconformity_id, ncr_no)

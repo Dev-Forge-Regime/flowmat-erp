@@ -1,0 +1,7 @@
+billing
+bom
+catalog
+inventory
+partner
+purchasing
+sales

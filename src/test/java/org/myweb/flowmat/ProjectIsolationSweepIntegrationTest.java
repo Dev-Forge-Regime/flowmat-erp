@@ -51,23 +51,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /** Reads that answer the same for everyone or only about the caller, so a 200 is right. */
-    private static final Map<String, String> NOT_PROJECT_DATA = Map.ofEntries(
-        Map.entry("/units", "units shared by every project"),
-        Map.entry("/users/me", "the caller's own account"),
-        Map.entry("/auth/", "sign-in and the caller's own session"),
-        Map.entry("/organizations", "the caller's own organizations"),
-        Map.entry("/process-templates", "templates shared by every project"),
-        Map.entry("/workflow-templates", "templates shared by every project"),
-        Map.entry("/notifications", "the caller's own notifications"),
-        Map.entry("/project-invites/me", "invites addressed to the caller"),
-        Map.entry("/projects/me", "the caller's own projects"),
-        Map.entry("/me/", "the caller's own settings"),
-        Map.entry("/plans", "the price plans offered to everyone"),
-        Map.entry("/domain-packs", "node packs shared by every project"),
-        Map.entry("/node-executors", "node executors shared by every project"),
-        Map.entry("/project-invites/preview", "an invite read by the token sent to its invitee"),
-        Map.entry("/swagger-ui", "the API documentation"),
-        Map.entry("/v3/api-docs", "the API documentation"));
+    private static final Map<String, String> NOT_PROJECT_DATA = Map.of("/units", "units shared by every project");
 
     /** Values for required parameters that are not ids, so the read reaches its access check. */
     private static final Map<String, String> QUERY_DEFAULTS = Map.of(
@@ -82,13 +66,12 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
     private static final int KNOWN_HOLE_COUNT = 0;
 
     /**
-     * Reads left out (see the class comment): 36 when this class runs alone (2026-12-19), 94 before the seeded
-     * project. Other tests only add rows, so it only shrinks; when it does, lower this to the new number.
+     * Reads left out (see the class comment): the units (2027-01-02). It only shrinks.
      */
-    private static final int MAX_LEFT_OUT = 36;
+    private static final int MAX_LEFT_OUT = 1;
 
-    /** Reads swept: 216 when this class runs alone (2026-12-19), 156 before the seeded project. */
-    private static final int MIN_SWEPT = 216;
+    /** Reads swept when this class runs alone (2027-01-02). */
+    private static final int MIN_SWEPT = 126;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtProvider jwtProvider;
@@ -104,25 +87,12 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(post("/projects").header("Authorization", bearer(other)).contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsBytes(Map.of("projectName", "Other factory", "ownerId", other))));
         ProjectSweepIds.seedRows(mockMvc, objectMapper, bearer(DEMO_OWNER), "iso-" + tag);
-        Seeded seeded = seedProject(tag.toUpperCase());
+        seedProject(tag.toUpperCase());
         // The outsider's own project, whose rows are never used to fill an id.
         String otherProject = jdbc.queryForObject("select project_id from project where owner_id=? order by created_at desc limit 1",
             String.class, other);
 
-        // A revision, a profile version or a calendar version is looked up under its own workflow, project or equipment, so
-        // those paths take the seeded owner too.
-        ProjectSweepIds ids = new ProjectSweepIds(jdbc, "<> ?", otherProject)
-            .prefer("workflowId", "/revisions", seeded.workflowId())
-            .prefer("workflowId", "/drawing-images", seeded.workflowId())
-            .prefer("imageId", "/drawing-images", seeded.imageId())
-            .prefer("revisionId", "/revisions", seeded.revisionId())
-            .prefer("projectId", "/http-profiles", seeded.projectId())
-            .prefer("profileId", "/http-profiles", seeded.profileId())
-            .prefer("profileVersionId", "/http-profiles", seeded.profileVersionId())
-            .prefer("equipmentId", "/calendar/versions", seeded.equipmentId())
-            .prefer("scheduleId", "/calendar/versions", seeded.equipmentScheduleId())
-            .prefer("projectId", "/schedules/", seeded.projectId())
-            .prefer("scheduleId", "/schedules/", seeded.workerScheduleId());
+        ProjectSweepIds ids = new ProjectSweepIds(jdbc, "<> ?", otherProject);
         List<String> swept = new ArrayList<>();
         TreeMap<String, String> leaks = new TreeMap<>();
         TreeSet<String> seenHoles = new TreeSet<>();
@@ -130,7 +100,7 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
         TreeMap<String, String> leftOut = new TreeMap<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : mappings.getHandlerMethods().entrySet()) {
             RequestMappingInfo info = entry.getKey();
-            if (!info.getMethodsCondition().getMethods().contains(RequestMethod.GET)) continue;
+            if (!info.getMethodsCondition().getMethods().contains(RequestMethod.GET) || !ProjectSweepIds.ofTheErp(entry.getValue())) continue;
             for (String pattern : info.getPatternValues()) {
                 Optional<String> self = NOT_PROJECT_DATA.keySet().stream().filter(pattern::startsWith).findFirst();
                 if (self.isPresent()) {
@@ -231,16 +201,13 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
         return Optional.of(request);
     }
 
-    private record Seeded(String projectId, String workflowId, String revisionId, String profileId, String profileVersionId,
-        String equipmentId, String equipmentScheduleId, String workerScheduleId, String imageId) {}
-
     /**
      * A project of the demo owner with a row of each kind the demo seed lacks, made through the API as a user would:
-     * a production run on a published revision (with its flow run and steps), a lot, stock, a sales order shipped,
-     * invoiced and paid, a purchase order received and billed, a supplier payment, an opportunity, a nonconformity, a
-     * work instruction, a count plan, an HTTP profile and calendars. The outsider is no member of it.
+     * a lot, stock, a sales order shipped,
+     * invoiced and paid, a purchase order received and billed, a supplier payment and
+     * a count plan. The outsider is no member of it.
      */
-    private Seeded seedProject(String tag) throws Exception {
+    private void seedProject(String tag) throws Exception {
         String project = owner(post("/projects"), Map.of("projectName", "Sweep factory " + tag, "ownerId", DEMO_OWNER))
             .path("projectId").asText();
         LocalDate today = calendar.today(project);
@@ -255,13 +222,6 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
         owner(post("/lots"), Map.of("projectId", project, "itemId", flour, "lotNo", "SW-" + tag));
         String stock = owner(post("/inventories"), Map.of("projectId", project, "itemId", bread, "quantity", 10, "location", "FG"))
             .path("inventoryId").asText();
-
-        String workflow = owner(post("/workflows"), Map.of("projectId", project, "workflowName", "Sweep " + tag))
-            .path("workflowId").asText();
-        owner(post("/processes"), Map.of("workflowId", workflow, "processName", "Mix", "nodeType", "process"));
-        String revision = owner(post("/workflows/" + workflow + "/revisions"), null).path("workflowRevisionId").asText();
-        owner(post("/production-runs/start"), Map.of("projectId", project, "workflowId", workflow, "workflowRevisionId", revision,
-            "targetItemId", bread, "plannedOutputQty", 1, "runType", "simulation"));
 
         JsonNode order = owner(post("/sales-orders"), Map.of("projectId", project, "partnerId", bakery, "orderDate", today.toString(),
             "lines", List.of(Map.of("itemId", bread, "quantity", 2, "unitPrice", 1000))));
@@ -291,36 +251,8 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
             "amount", new BigDecimal("1000"), "method", "bank_transfer", "allocations", List.of(),
             "requestId", UUID.randomUUID().toString()));
 
-        owner(post("/opportunities"), Map.of("projectId", project, "partnerId", bakery, "title", "Weekly bread"));
-        owner(post("/nonconformities"), Map.of("projectId", project, "title", "Burnt crust"));
-        owner(post("/work-instructions"), Map.of("projectId", project, "itemId", bread, "title", "Bread"));
         owner(post("/inventory-count-plans"), Map.of("projectId", project, "requestId", UUID.randomUUID().toString(),
             "blind", true, "note", "Aisle 3", "inventoryIds", List.of(stock)));
-        String press = owner(post("/equipments"), Map.of("projectId", project, "equipmentCode", "SW-" + tag, "equipmentName", "press",
-            "equipmentType", "machine")).path("equipmentId").asText();
-        owner(put("/equipments/" + press + "/calendar"), Map.of("shiftStart", "09:00", "shiftEnd", "17:00",
-            "workDays", List.of(1, 2, 3, 4, 5)));
-        String pressSchedule = jdbc.queryForObject("select schedule_id from equipment_schedule where equipment_id=? limit 1",
-            String.class, press);
-        owner(put("/projects/" + project + "/workers/" + DEMO_OWNER + "/shifts"), Map.of("shifts",
-            List.of(Map.of("shiftStart", "09:00", "shiftEnd", "17:00", "workDays", List.of(1, 2, 3, 4, 5)))));
-        String workerSchedule = jdbc.queryForObject("select schedule_id from worker_schedule where project_id=? limit 1",
-            String.class, project);
-        // Written straight to the tables: making one through the API needs its origin registered in the settings.
-        String profile = "cpf_sw_" + tag;
-        String version = "cpv_sw_" + tag;
-        jdbc.update("insert into connector_profile(profile_id,project_id,name,enabled,current_revision,version,created_by,"
-            + "updated_by,created_at,updated_at) values (?,?,'API',true,1,0,?,?,now(),now())", profile, project, DEMO_OWNER, DEMO_OWNER);
-        jdbc.update("insert into connector_profile_version(profile_version_id,profile_id,revision,base_origin,operations_json,"
-            + "created_by,created_at) values (?,?,1,'https://api.example.com',cast(? as jsonb),?,now())", version, profile,
-            "[{\"operationId\":\"read\",\"method\":\"GET\",\"relativePath\":\"/items\",\"successStatuses\":[200]}]",
-            DEMO_OWNER);
-        // Written straight to the table: the sweep only asks for it, and an outsider is turned away before the file is opened.
-        String image = UUID.randomUUID().toString();
-        jdbc.update("insert into drawing_image(image_id,project_id,workflow_id,storage_type,storage_key,file_name,"
-            + "content_type,size_bytes,sha256,created_by) values (?,?,?,'local','drawing-images/none.png','plan.png',"
-            + "'image/png',1,repeat('0',64),?)", image, project, workflow, DEMO_OWNER);
-        return new Seeded(project, workflow, revision, profile, version, press, pressSchedule, workerSchedule, image);
     }
 
     private String item(String project, String code, String lotManaged) throws Exception {

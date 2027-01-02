@@ -70,79 +70,53 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /** Writes about the caller alone or global, which a stranger to the demo project is meant to reach. */
-    private static final Map<String, String> NOT_PROJECT_DATA = Map.ofEntries(
-        Map.entry("/auth/", "sign-in, sign-up and the caller's own session"),
-        Map.entry("/users/me", "the caller's own account"),
-        Map.entry("/me/", "the caller's own settings"),
-        Map.entry("/notifications", "the caller's own notifications"),
-        Map.entry("/project-invites/me", "invites addressed to the caller"));
+    private static final Map<String, String> NOT_PROJECT_DATA = Map.of();
 
     /**
      * Values a write checks before its access check that no annotation tells the sweep about, so that the write reaches
      * the access check. Key: "METHOD pattern".
      */
     private static final Map<String, Map<String, Object>> BODY_HINTS = Map.ofEntries(
-        Map.entry("PUT /equipments/{equipmentId}/hourly-cost", Map.of("hourlyCost", 1, "expectedVersion", 0)),
         Map.entry("PUT /items/{itemId}/disposal-cost", Map.of("disposalCost", 1, "expectedVersion", 0)),
         Map.entry("PUT /items/{itemId}/setup-attributes", Map.of("attributes", Map.of(), "expectedVersion", 0)),
-        Map.entry("PUT /equipments/{equipmentId}/setup-changeovers/{changeoverId}", Map.of("fromAttributes", Map.of("a", "b"), "toAttributes", Map.of(),
-            "priority", 1, "minutes", 1, "expectedVersion", 0)),
-        Map.entry("PUT /processes/{processId}/executor", Map.of("expectedVersion", 0)),
-        Map.entry("POST /workflows/{workflowId}/pack-nodes", Map.of("packId", "signal-processing", "nodeTypeId", "read-signal")),
         // effectiveTo must be present even when empty.
         Map.entry("POST /boms/{bomId}/effectivity", withNull(Map.of("effectiveFrom", LocalDate.now().toString()), "effectiveTo")),
         // Another product than the BOM's own, so the copy goes on to make the new BOM.
         Map.entry("POST /boms/{bomId}/copy", Map.of("targetItemId", "itm_sweep_other")),
-        Map.entry("POST /customer-payments/bank-import", Map.of("projectId", DEMO_PROJECT, "rows", List.of())),
-        // requestId is a String the service reads as a UUID before its access check.
-        Map.entry("POST /flow-runs/{flowRunId}/steps/{stepId}/executor-calls", Map.of("requestId", UUID.randomUUID().toString())));
+        Map.entry("POST /customer-payments/bank-import", Map.of("projectId", DEMO_PROJECT, "rows", List.of())));
 
     /**
      * Answers that are neither 403 nor 404 whose cause was read: a check of the body comes before the access check, and the
      * access check still refuses once the body is right. Key: "METHOD pattern as role".
      */
-    private static final Map<String, String> CHECKED_EXCEPTIONS = Map.of(
-        "POST /projects/{projectId}/workers/{userId}/days/copy as viewer",
-        "WorkerCalendarService.copyDays reads the project, then checks the worker copied to, then requireEditor calls "
-            + "requireProjectWriteAccess before anything is copied",
-        "POST /projects/{projectId}/workers/{userId}/shifts/copy as viewer",
-        "WorkerCalendarService.copyShifts reads the project, then checks each worker copied to, and requireEditor calls "
-            + "requireProjectWriteAccess for each before anything is copied");
+    private static final Map<String, String> CHECKED_EXCEPTIONS = Map.of();
 
     /**
      * POSTs that only read or that change the caller's own setting, so the project's read access is enough by design and a
      * viewer gets past it to the body check. An outsider is still refused. Key: "METHOD pattern as viewer".
      */
     private static final Map<String, String> VIEWER_MAY = Map.of(
-        "POST /workflows/{workflowId}/plan-previews as viewer",
-        "a plan preview saves nothing; ProductionPlanService.preview checks read access (PlanAccessIntegrationTest)",
-        "POST /work-orders/plan-suggestions as viewer",
-        "suggestions save nothing; WorkOrderPlanService.batchOrders checks read access",
-        "POST /work-orders/plan-order as viewer",
-        "an order suggestion saves nothing; it takes the same batch and read check as plan-suggestions",
         "POST /sales-credit-notes/preview as viewer",
         "a preview saves nothing; CreditNoteService.preview is a read-only transaction and checks read access",
         "POST /purchase-credit-notes/preview as viewer",
-        "a preview saves nothing; PurchaseCreditNoteService.preview is a read-only transaction and checks read access",
-        "PUT /notification-subscriptions as viewer",
-        "the caller's own subscription to a project they can read; NotificationSubscriptionService.set checks read access");
+        "a preview saves nothing; PurchaseCreditNoteService.preview is a read-only transaction and checks read access");
 
     /** Writes an outsider or a viewer can really make. Not fixed in a test change: a person decides (AGENTS.md, high risk). */
     private static final Map<String, String> KNOWN_HOLES = Map.of();
 
     /** The sizes of the three lists above when they were last read through; a list that grows past them fails. */
-    private static final int CHECKED_EXCEPTION_COUNT = 2;
-    private static final int VIEWER_MAY_COUNT = 6;
+    private static final int CHECKED_EXCEPTION_COUNT = 0;
+    private static final int VIEWER_MAY_COUNT = 2;
     private static final int KNOWN_HOLE_COUNT = 0;
 
     /**
      * Writes the sweep cannot fill (an id of something that is in no project) or that are not
-     * project data: 45 of 344 (2027-01-01). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
+     * project data: 3 of 129, the units (2027-01-02). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
      */
-    private static final int MAX_LEFT_OUT = 45;
+    private static final int MAX_LEFT_OUT = 3;
 
-    /** Requests swept, each write once as outsider and once as viewer: 299 writes (2027-01-01). */
-    private static final int MIN_SWEPT = 598;
+    /** Requests swept, each write once as outsider and once as viewer: 126 writes (2027-01-02). */
+    private static final int MIN_SWEPT = 252;
 
     /** A one-pixel picture, for the writes that take a file. */
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -150,32 +124,22 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /** Which of {@link ProjectSweepRows} an id names: the name, a part of the path and the table; the first that fits is taken. */
     private static final String[][] IDS = {
-        {"date", "", null, LocalDate.now().toString()},
-        {"itemId", "", "item"}, {"targetItemId", "", "item"}, {"invoiceId", "/purchase-", "purchase_invoice"}, {"invoiceId", "/sales-", "sales_invoice"},
-        {"paymentId", "/customer-", "customer_payment"}, {"paymentId", "/supplier-", "supplier_payment"},
-        {"refundId", "/customer-", "customer_refund"}, {"refundId", "/supplier-", "supplier_refund"},
-        {"creditNoteId", "/purchase-", "purchase_credit_note"}, {"creditNoteId", "/sales-", "sales_credit_note"},
-        {"returnId", "/purchase-", "purchase_return"}, {"returnId", "/sales-", "sales_return"},
-        {"memoryId", "/depositors", "bank_depositor_memory"}, {"memoryId", "/payees", "bank_payee_memory"},
-        {"changeoverId", "/setup-changeovers", "equipment_setup_changeover"}, {"changeoverId", "/changeovers", "equipment_changeover"},
-        {"scheduleId", "/equipments", "equipment_schedule"}, {"scheduleId", "/workers", "worker_schedule"},
-        {"stepId", "/flow-runs", "flow_run_step"}, {"stepId", "", "work_instruction_step"},
-        {"lineId", "/inventory-count-plans", "inventory_count_plan_line"}, {"planId", "/inventory-count-plans", "inventory_count_plan"},
-        {"correctionId", "", "production_run_correction"}, {"runEquipmentTimeId", "", "production_run_equipment_time"},
-        {"runLaborId", "", "production_run_labor"}, {"runSetupId", "", "production_run_setup"}, {"productionRunItemId", "", "production_run_item"},
-        {"productionRunId", "", "production_run"}, {"callId", "", "flow_run_executor_call"}, {"executionId", "", "flow_run_http_execution"},
-        {"flowRunId", "", "flow_run"}, {"revisionId", "", "workflow_revision"}, {"workflowRevisionId", "", "workflow_revision"},
-        {"activityId", "", "crm_activity"}, {"allocationId", "", "stock_allocation"}, {"annotationId", "", "canvas_annotation"},
-        {"attachmentId", "", "instruction_attachment"}, {"attendanceId", "", "worker_attendance"}, {"bomId", "", "bom_header"}, {"bomLineId", "", "bom_line"},
-        {"contactId", "", "crm_contact"}, {"costId", "", "purchase_cost"}, {"correctiveActionId", "", "corrective_action"}, {"dayOffId", "", "worker_day_off"}, {"defectLogId", "", "defect_log"},
-        {"downtimeId", "", "equipment_downtime"}, {"equipmentId", "", "equipment"}, {"guidedViewId", "", "workflow_guided_view"},
-        {"holidayId", "", "project_holiday"}, {"imageId", "", "drawing_image"}, {"instructionId", "", "work_instruction"}, {"inventoryId", "", "inventory"}, {"fromInventoryId", "", "inventory"}, {"shipmentLineId", "", "sales_shipment_line"},
-        {"inventoryTransactionId", "", "inventory_transaction"}, {"inviteId", "", "project_invite"}, {"jobId", "", "integration_job"},
-        {"locationId", "", "storage_location"}, {"lotId", "", "lot_master"}, {"nonconformityId", "", "nonconformity"}, {"opportunityId", "", "opportunity"},
-        {"partnerId", "", "partner"}, {"priceId", "", "sales_price"}, {"profileId", "", "connector_profile"}, {"purchaseOrderId", "", "purchase_order"},
-        {"rateId", "", "worker_labor_rate"}, {"receiptId", "", "purchase_receipt"}, {"reservationId", "", "sales_order_reservation"}, {"ruleId", "", "flow_rule"},
-        {"salesOrderId", "", "sales_order"}, {"shipmentId", "", "sales_shipment"}, {"standardId", "", "inspection_standard"}, {"supplierId", "", "partner"},
-        {"taskId", "", "warehouse_task"}, {"tierId", "", "sales_price_tier"}, {"workOrderId", "", "work_order"}, {"writeOffId", "", "sales_write_off"}};
+        {"itemId", "", "item"}, {"targetItemId", "", "item"}, {"invoiceId", "/purchase-", "purchase_invoice"},
+        {"invoiceId", "/sales-", "sales_invoice"}, {"paymentId", "/customer-", "customer_payment"},
+        {"paymentId", "/supplier-", "supplier_payment"}, {"refundId", "/customer-", "customer_refund"},
+        {"refundId", "/supplier-", "supplier_refund"}, {"creditNoteId", "/purchase-", "purchase_credit_note"},
+        {"creditNoteId", "/sales-", "sales_credit_note"}, {"returnId", "/purchase-", "purchase_return"},
+        {"returnId", "/sales-", "sales_return"}, {"memoryId", "/depositors", "bank_depositor_memory"},
+        {"memoryId", "/payees", "bank_payee_memory"}, {"lineId", "/inventory-count-plans", "inventory_count_plan_line"},
+        {"planId", "/inventory-count-plans", "inventory_count_plan"}, {"bomId", "", "bom_header"},
+        {"bomLineId", "", "bom_line"}, {"costId", "", "purchase_cost"}, {"inventoryId", "", "inventory"},
+        {"fromInventoryId", "", "inventory"}, {"shipmentLineId", "", "sales_shipment_line"},
+        {"inventoryTransactionId", "", "inventory_transaction"}, {"locationId", "", "storage_location"},
+        {"lotId", "", "lot_master"}, {"partnerId", "", "partner"}, {"priceId", "", "sales_price"},
+        {"purchaseOrderId", "", "purchase_order"}, {"receiptId", "", "purchase_receipt"},
+        {"reservationId", "", "sales_order_reservation"}, {"salesOrderId", "", "sales_order"},
+        {"shipmentId", "", "sales_shipment"}, {"supplierId", "", "partner"}, {"taskId", "", "warehouse_task"},
+        {"tierId", "", "sales_price_tier"}, {"writeOffId", "", "sales_write_off"}, {"contactId", "", "collection_contact"}};
 
     private static final List<RequestMethod> WRITES = List.of(RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH,
         RequestMethod.DELETE);
@@ -215,7 +179,7 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : mappings.getHandlerMethods().entrySet()) {
             RequestMappingInfo info = entry.getKey();
             for (RequestMethod method : info.getMethodsCondition().getMethods()) {
-                if (!WRITES.contains(method)) continue;
+                if (!WRITES.contains(method) || !ProjectSweepIds.ofTheErp(entry.getValue())) continue;
                 for (String pattern : info.getPatternValues()) {
                     String name = method + " " + pattern;
                     Optional<String> self = NOT_PROJECT_DATA.keySet().stream().filter(pattern::startsWith).findFirst();
