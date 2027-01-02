@@ -6,9 +6,10 @@ import { t } from '../../shared/i18n/t'
 import { AppShell } from '../shell/AppShell'
 import { AuthGuard } from './AuthGuard'
 import { RouteError } from './RouteError'
-import { preloadOverviewRoute } from './routePreload'
+import { preloadInventoryRoute, preloadOverviewRoute } from './routePreload'
 
 const OverviewRoute = lazy(() => preloadOverviewRoute().then((m) => ({ default: m.OverviewRoute })))
+const InventoryRoute = lazy(() => preloadInventoryRoute().then((m) => ({ default: m.InventoryRoute })))
 
 function withSuspense(element: React.ReactNode) {
   return <Suspense fallback={<div className="workspace-loading">{t('Loading...')}</div>}>{element}</Suspense>
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([{ errorElement: <RouteError />, child
         errorElement: <RouteError />,
         children: [
           { path: '/projects/:projectId/overview', element: withSuspense(<OverviewRoute />) },
+          { path: '/projects/:projectId/inventory', element: withSuspense(<InventoryRoute />) },
           { path: '*', element: <NotHereRoute /> },
         ],
       }],

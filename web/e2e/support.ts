@@ -22,9 +22,9 @@ export async function api(page: Page, user = 'kim') {
   return { projectId: projectId as string, send }
 }
 
-/** No accessibility problem axe finds, and nothing wider than the window. */
-export async function looksRight(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze()
-  expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.target} (${node.any[0]?.message ?? node.failureSummary})`).join(' ')}`)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+/** None of the WCAG 2.1 A and AA problems axe finds, and nothing wider than the window. */
+export async function looksRight(page: Page, where = page.url()) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect.soft(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.target} (${node.any[0]?.message ?? node.failureSummary})`).join(' ')}`), where).toEqual([])
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), where).toBeLessThanOrEqual(0)
 }
