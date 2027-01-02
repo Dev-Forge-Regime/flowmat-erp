@@ -1,0 +1,66 @@
+import { editionAllows, type EditionModule, type ProjectEditionDto } from '../../entities/project/api/useProjectEdition'
+import { preloadInventoryRoute, preloadOverviewRoute, preloadPartnersRoute, preloadSalesRoute } from '../router/routePreload'
+
+export interface NavItem {
+  label: string
+  to: string
+  /** The product module the screen belongs to; hidden when the project has it off (ADR-059). */
+  module?: EditionModule
+  /** A screen of FlowMat's own on the same site, such as the project's settings. */
+  flowMat?: boolean
+  /** Only this address is "here", not the screens under it. */
+  end?: boolean
+  preload?: () => Promise<unknown>
+}
+
+export interface NavGroup {
+  /** No label for the first group. */
+  label: string | null
+  items: NavItem[]
+}
+
+/**
+ * The main menu, grouped by what the person is doing (docs/design/ui-direction.md). The labels are the English keys of
+ * the translation table. A project's module screens wait until its edition is known, so a menu that is then left out
+ * never shows.
+ */
+export function navGroups(projectId: string, edition: ProjectEditionDto | undefined, editionKnown: boolean): NavGroup[] {
+  const home: NavItem = { label: 'Start page', to: '/', end: true }
+  if (!projectId) return [{ label: null, items: [home] }]
+  const at = (path: string) => `/projects/${projectId}/${path}`
+  // Only the screens that are here. The groups and labels are FlowMat's, so each area adds its own back.
+  const groups: NavGroup[] = [
+    { label: null, items: [home, { label: 'Overview', to: at('overview'), preload: preloadOverviewRoute }] },
+    {
+      label: 'Selling',
+      items: [{ label: 'Sales', module: 'erp', to: at('sales'), preload: preloadSalesRoute }],
+    },
+    {
+      label: 'Buying and stock',
+      items: [
+        { label: 'Inventory', to: at('inventory'), preload: preloadInventoryRoute },
+        { label: 'Partners', module: 'erp', to: at('partners'), preload: preloadPartnersRoute },
+      ],
+    },
+    { label: 'Project', items: [{ label: 'Settings (in FlowMat)', to: at('settings'), flowMat: true }] },
+  ]
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.module || (editionKnown && editionAllows(edition, item.module))),
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+/**
+ * Where choosing another project leads: the same screen of that project, without the ids that belong to the old one.
+ * A workflow editor has no counterpart in another project, so it leads home. Null means stay where you are.
+ */
+export function pathInProject(pathname: string, projectId: string): string | null {
+  const match = /^\/projects\/[^/]+\/([^/]+)(?:\/([^/]+))?/.exec(pathname)
+  if (!match) return null
+  const [, section, next] = match
+  if (section === 'workflows') return '/'
+  const money = section === 'billing' && (next === 'receivables' || next === 'payables') ? `/${next}` : ''
+  return `/projects/${projectId}/${section}${money}`
+}

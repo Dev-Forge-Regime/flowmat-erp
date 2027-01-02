@@ -1,0 +1,28 @@
+// Plugins resolve from Maven Central first, where Spring Boot publishes the artifacts its Gradle plugin needs, and the
+// plugin portal second.
+pluginManagement {
+	repositories {
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'flowmat-erp'
+
+// One Gradle module per bounded context, as in FlowMat. platform holds the shared code and the FlowMat client, project and
+// notification only what the ERP asks of FlowMat. The root project is the application and holds the migrations and all tests.
+[
+	'platform',
+	'project',
+	'notification',
+	'catalog',
+	'partner',
+	'sales',
+	'billing',
+	'bom',
+	'inventory',
+	'purchasing',
+].each { name ->
+	include ":modules:${name}"
+	project(":modules:${name}").projectDir = file("modules/${name}")
+}

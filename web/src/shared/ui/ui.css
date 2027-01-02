@@ -1,0 +1,235 @@
+/* Shared screen parts (docs/design/ui-direction.md): page head, status, row actions, empty and error states. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* A state in words with a mark whose shape, not only color, tells the kinds apart. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--text-h);
+}
+
+.status::before {
+  content: '';
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+
+.status--good::before {
+  border-radius: 50%;
+  background: var(--success);
+}
+
+/* A diamond: under way. */
+.status--doing::before {
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* A triangle: needs attention. */
+.status--warn::before {
+  background: var(--warning);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* A square: stopped. */
+.status--bad::before {
+  background: var(--danger);
+}
+
+.status--bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* A ring: finished or not in use. */
+.status--off::before {
+  box-sizing: border-box;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.status--off {
+  color: var(--text);
+}
+
+.row-menu {
+  display: inline-block;
+}
+
+/* In the top layer, so a scrolling table does not clip it; the component places it under its button. */
+.row-menu__list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 140px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.row-menu__list:popover-open {
+  display: grid;
+  gap: 2px;
+}
+
+.row-menu__item {
+  padding: 6px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-h);
+  font: var(--font-small) / 1.3 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-menu__item:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.row-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.row-menu__item--danger {
+  color: var(--danger);
+}
+
+.loading-state {
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  color: var(--text-muted);
+}
+
+.empty-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.error-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* A row that was cancelled or is switched off: quieter, still readable. */
+tr.is-off > td {
+  color: var(--text);
+}
+
+/* Money and counts line up by their last digit. */
+:is(th, td).num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The app's own question (shared/ui/ask.ts). */
+.ask {
+  width: min(420px, calc(100vw - 32px));
+  padding: var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: var(--font-body);
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
+.ask::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.ask__message {
+  display: block;
+  margin: 0 0 var(--space-3);
+  white-space: pre-line;
+}
+
+.ask__hint { margin: 0 0 var(--space-3); font-size: var(--font-caption); }
+textarea.ask__input { resize: vertical; font: inherit; }
+
+.ask__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  margin-bottom: var(--space-3);
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-h);
+  font: var(--font-body) / 1.4 var(--sans);
+}
+
+.ask__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ask__button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-h);
+  font: 600 var(--font-small) / 1.3 var(--sans);
+  cursor: pointer;
+}
+
+.ask__button--primary {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+.ask__button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* The conditions a list is filtered by: a row of their own under the fields. */
+.filter-chips { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.filter-chips__chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; max-width: 100%;
+  padding: 0 var(--space-3); border: 1px solid var(--accent); border-radius: 999px; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+
+/* Korean breaks between words, not inside them: a narrow column scrolls instead of stacking one letter a line. */
+.ui-scroll-x table :is(th, td) { word-break: keep-all; }
+.ui-scroll-x table :is(th, td).num { white-space: nowrap; }
+
+/* A form in a fieldset never widens its column. */
+.return-form { min-width: 0; }
+.return-form :is(select, input) { max-width: 100%; }
+
+/* A wide table in a section scrolls by itself; it does not widen the forms under it. */
+@media (max-width: 700px) { .ui-sections { grid-template-columns: minmax(0, 1fr); } .ui-sections > * { min-width: 0; } }

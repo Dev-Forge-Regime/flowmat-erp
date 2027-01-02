@@ -1,0 +1,26 @@
+# One site: this ERP's screens under /erp/, its API under /erp-api/, and FlowMat for everything else, its own ERP included.
+# SITE is a name such as https://erp.example.com, for which Caddy gets a certificate by itself, or http://localhost for a trial.
+{$SITE} {
+	encode zstd gzip
+
+	redir /erp /erp/
+	handle /erp/* {
+		rewrite * /api{uri}
+		header X-Content-Type-Options nosniff
+		header X-Frame-Options DENY
+		header Referrer-Policy strict-origin-when-cross-origin
+		reverse_proxy erp:8083
+	}
+
+	handle_path /erp-api/* {
+		rewrite * /api{uri}
+		# The service's own health is for the container only.
+		@health path /api/actuator /api/actuator/*
+		respond @health 404
+		reverse_proxy erp:8083
+	}
+
+	handle {
+		reverse_proxy {$FLOWMAT_ORIGIN}
+	}
+}

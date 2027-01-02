@@ -1,0 +1,12 @@
+spring:
+  flyway:
+    # db/flowmat: the tables of the made-up FlowMat, in a schema of their own (org.myweb.flowmat.standin).
+    locations: classpath:db/migration,classpath:db/flowmat
+  datasource:
+    hikari:
+      # FlowMat's tests set up users and projects with SQL; this lets them find those tables. The service itself has only public.
+      connection-init-sql: set search_path to public, flowmat
+app:
+  outbox:
+    # Tests deliver the outbox themselves (OutboxDispatcher.dispatchDue).
+    dispatch-interval: PT1H
