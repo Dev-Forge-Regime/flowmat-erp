@@ -20,6 +20,13 @@ Then, until `V1` reached `main`, write it again; afterwards add a migration with
 scripts/extract/baseline.sh <FlowMat clone> <commit> > src/main/resources/db/migration/V1__erp_baseline.sql
 ```
 
+FlowMat's tables for the rehearsal of the [data copy](data-copy.md) come from the same script, with FlowMat's other tables that the copy looks at named after the commit. Write them again with `V1`:
+
+```bash
+scripts/extract/baseline.sh <FlowMat clone> <commit> project project_edition work_order production_run stock_allocation quality_inspection \
+  inspection_standard opportunity integration_job flow_rule nonconformity > src/test/resources/flowmat-source/V199.sql
+```
+
 A pull request with extracted commits has to be **merged, not squashed**, or the next merge has no common history.
 
 ## What is taken
