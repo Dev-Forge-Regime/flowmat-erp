@@ -28,7 +28,7 @@ A pull request with extracted commits has to be **merged, not squashed**, or the
 
 Commits keep their authors and dates. In messages `#12` became `FlowMat-12`, a FlowMat pull request, and names lost their `@`. References to `docs/...` in comments are to FlowMat's documents.
 
-Last taken: FlowMat `dev` at `6270715f`.
+Last taken: FlowMat `dev` at `62838ecc`.
 
 ## What is different here
 
