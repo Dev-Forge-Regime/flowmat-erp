@@ -26,6 +26,11 @@ test('what was shipped is invoiced and paid, what was bought is owed and paid, a
     lines: [{ orderLineId: sold.lines[0].lineId, inventoryId, quantity: 4 }] })
 
   await signIn(page)
+  // On a slow answer, what was typed before it must not be lost.
+  await page.route('**/billing-profiles/*', async (route) => {
+    await new Promise((done) => { setTimeout(done, 1500) })
+    await route.continue()
+  }, { times: 1 })
   await page.goto(`projects/${projectId}/billing`)
   const company = page.getByRole('form', { name: '회사 정보' })
   await company.getByLabel('상호').fill('한빛 상사')
