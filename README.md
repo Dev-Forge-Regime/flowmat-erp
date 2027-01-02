@@ -1,6 +1,6 @@
 # flowmat-erp
 
-기록을 맡는 제품입니다. 품목, BOM, 재고 원장, 구매, 영업, 청구를 다룹니다. 로그인과 프로젝트는 FlowMat에 묻습니다.
+기록을 맡는 제품입니다. 품목, BOM, 재고 원장, 구매, 영업, 청구를 다룹니다. 로그인과 프로젝트는 FlowMat에 묻습니다. 화면은 `web/`에 있고 영역별로 옮기는 중입니다.
 
 - [ADR-001: the ERP as a service of its own](docs/adr/ADR-001-standalone-service.md)
 - [설치, 백업, 복원](docs/install.md)
