@@ -20,7 +20,7 @@ import org.myweb.flowmat.migration.ErpDataCopy.Refused;
  * copy left it; one transaction there, kept only when the check of the copy finds both sides the same.
  */
 final class ErpDataReturn {
-    /** Later than this after the copy, going back is no longer offered (ADR-002 decision 7). */
+    /** Later than this after the copy, going back is no longer offered (ADR-002 decision 10). */
     static final int DAYS = 14;
     private static final String UNIQUE_VIOLATION = "23505";
 
@@ -95,8 +95,7 @@ final class ErpDataReturn {
     Comparison.Result run(boolean keep) throws SQLException {
         long started = System.nanoTime();
         // Nothing is written here after this, so what is brought back is all there is.
-        List<String> tables = ErpTables.ALL.stream().map(ErpTables.Table::name).toList();
-        ErpDataCopy.lock(here, tables);
+        ErpDataCopy.lock(here, ErpTables.ALL.stream().map(ErpTables.Table::name).toList());
         requireInTime();
         requireAsTheCopyLeftIt();
         for (ErpTables.Table table : ErpTables.ALL) {
@@ -108,11 +107,8 @@ final class ErpDataReturn {
                 statement.execute("analyze " + staged(table));
             }
         }
-        // Other companies wait from here on, so what takes long and can be done before is done. What was checked is checked again.
-        long locked = System.nanoTime();
-        ErpDataCopy.lock(flowMat, tables);
+        // The projects' locks keep their records as they were checked (MovedMark); a release of FlowMat does not ask for them.
         requireTheSameFlowMat(flowMat, here);
-        requireAsTheCopyLeftIt();
         requireOnlyGrown();
         int units = addUnits();
         Map<String, Change> changes = apply();
@@ -128,10 +124,12 @@ final class ErpDataReturn {
         } else {
             flowMat.rollback();
         }
-        double waited = (System.nanoTime() - locked) / 1e9;
         here.rollback();
-        out.printf("%s: 프로젝트 %d개, %,d건 대조, %.1f초. 그 가운데 %.1f초 동안 FlowMat의 다른 회사도 ERP 기록을 쓰지 못했다.%n",
-            keep ? "FlowMat에 돌려놓음" : "시험만 함. FlowMat은 그대로다", projects.size(), result.rows(), (System.nanoTime() - started) / 1e9, waited);
+        out.printf("%s: 프로젝트 %d개, %,d건 대조, %.1f초%n",
+            keep ? "FlowMat에 돌려놓음" : "시험만 함. FlowMat은 그대로다", projects.size(), result.rows(), (System.nanoTime() - started) / 1e9);
+        if (keep) {
+            out.println("다음 할 일: FlowMat에서 표시를 거둔다(FlowMat의 docs/operations/erp-move.md). 거둘 때까지 그곳에 쓸 수 없다.");
+        }
         return result;
     }
 

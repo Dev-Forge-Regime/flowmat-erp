@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.myweb.flowmat.migration.ErpDataCopy.Mode;
 import org.myweb.flowmat.migration.ErpDataCopy.Refused;
@@ -155,11 +159,11 @@ class ErpDataReturnRehearsalTest extends Rehearsal {
         String target = fresh("erp_empty");
         assertThat(copy(source, target, COMPANY).result().agrees()).isTrue();
         String newer = fresh(source);
-        run(newer, "insert into flyway_schema_history values (198, '200', true)", "alter table sales_order add column added_later text");
-        refused(newer, target, "옮길 때 V199(2개)", "지금 V200(3개)", COMPANY);
+        run(newer, "insert into flyway_schema_history values (199, '201', true)", "alter table sales_order add column added_later text");
+        refused(newer, target, "옮길 때 V200(2개)", "지금 V201(3개)", COMPANY);
         String late = fresh(source);
         run(late, "insert into flyway_schema_history values (195, '197.1', true)");
-        refused(late, target, "옮길 때 V199(2개)", "지금 V199(3개)", COMPANY);
+        refused(late, target, "옮길 때 V200(2개)", "지금 V200(3개)", COMPANY);
     }
 
     /** Whatever stops it halfway, FlowMat is as it was. */
@@ -194,6 +198,68 @@ class ErpDataReturnRehearsalTest extends Rehearsal {
             "create trigger note before update on partner for each row execute function note()");
         run(target, "update partner set phone = '1' where partner_name = 'Mill'");
         refused(changing, target, "돌려놓은 기록이 여기와 달라", "FlowMat은 그대로다", COMPANY);
+    }
+
+    /** FlowMat's ADR-124: the return holds one project, not the tables. Halfway through it, on other connections. */
+    @Test
+    void anotherCompanyWritesInFlowMatDuringAReturnAndTheReturningOneCannot() throws Exception {
+        String source = fresh("flowmat");
+        unmark(source, OTHER);
+        String target = fresh("erp_empty");
+        assertThat(copy(source, target, COMPANY).result().agrees()).isTrue();
+        run(target, "update item set item_desc = 'x' where item_code = 'FLOUR' and project_id = '" + COMPANY + "'");
+
+        run(source, "create function pause() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock(4242); return new; end $$",
+            "create trigger pause before update on item for each row when (new.project_id = '" + COMPANY + "') execute function pause()");
+
+        CompletableFuture<Output> back;
+        try (Connection busy = connect(source); Statement statement = busy.createStatement()) {
+            // The return stops as it changes the item, with whatever it locks taken. A row or table held here would stop it sooner.
+            busy.setAutoCommit(false);
+            statement.execute("select pg_advisory_xact_lock(4242)");
+            back = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ask(Mode.RETURN, source, target, COMPANY);
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            untilItWaits(source);
+            otherCompanyWrites(source);
+            theProjectIsHeld(source);
+            assertThat(back).isNotDone();
+            busy.rollback();
+        }
+        Output done = back.get(60, TimeUnit.SECONDS);
+        assertThat(done.result().agrees()).as(done.text()).isTrue();
+        assertThat(done.text()).contains("FlowMat에서 표시를 거둔다");
+        assertThat(query(source, "select item_desc from item where item_code = 'FLOUR' and project_id = '" + COMPANY + "'")).containsExactly("x");
+        assertThat(query(source, "select partner_name from partner where partner_id = 'p-during'")).as("what the other wrote stays").containsExactly("During");
+
+        // Committed, and still marked: the returning company writes again only once an operator lifts the mark.
+        try (Connection flowMat = connect(source)) {
+            flowMat.setAutoCommit(false);
+            assertThat(flowMatMayWrite(flowMat, COMPANY)).isFalse();
+            flowMat.rollback();
+            unmark(source, COMPANY);
+            assertThat(flowMatMayWrite(flowMat, COMPANY)).isTrue();
+        }
+    }
+
+    @Test
+    void aReturnNeedsTheMarkAndWaitsForAWriteThatIsGoingOn() throws Exception {
+        String source = fresh("flowmat");
+        String target = fresh("erp_empty");
+        assertThat(copy(source, target, COMPANY).result().agrees()).isTrue();
+        try (Connection writer = connect(source)) {
+            writer.setAutoCommit(false);
+            ask(writer, "select pg_try_advisory_xact_lock_shared(hashtextextended('product-move|erp|" + COMPANY + "', 0))");
+            assertThatThrownBy(() -> ask(Mode.RETURN, source, target, COMPANY)).isInstanceOf(SQLException.class).hasMessageContaining("lock timeout");
+        }
+        unmark(source, COMPANY);
+        refused(source, target, "표시되지 않은 프로젝트", COMPANY, COMPANY);
+        assertThatThrownBy(() -> ask(Mode.TRY_RETURN, source, target, COMPANY)).isInstanceOf(Refused.class).hasMessageContaining("표시되지 않은");
+        assertThat(verify(source, target, COMPANY).result().agrees()).as("a comparison needs no mark").isTrue();
     }
 
     private static void refused(String source, String target, String why, String what, String project) throws SQLException {

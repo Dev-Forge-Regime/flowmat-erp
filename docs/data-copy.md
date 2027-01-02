@@ -31,7 +31,12 @@
    until docker exec flowmat-copy pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
    docker exec -i flowmat-copy pg_restore -U postgres -d postgres --no-owner --no-privileges < flowmat.dump
    ```
-3. **복사한다.** 프로젝트 id는 쉼표로 잇는다. 한 DB에 넣을 프로젝트는 한 번에 모두 적는다. 비밀번호는 환경 변수로만 주고, 명령줄에는 이름만 적는다. 값을 적으면 프로세스 목록에 보인다.
+3. **옮긴 것으로 표시한다.** 표시가 없거나 FlowMat이 V200 전의 판이면 도구가 거절한다. 전환하는 날과 같은 순서로 해 보는 것이라 사본에도 한다. FlowMat 저장소의 문장을 쓴다.
+   ```bash
+   docker exec -i flowmat-copy psql -U postgres -d postgres -v project=<프로젝트 id> -v product=erp -v by=rehearsal \
+     < <FlowMat 저장소>/scripts/product-move/moved.sql
+   ```
+4. **복사한다.** 프로젝트 id는 쉼표로 잇는다. 한 DB에 넣을 프로젝트는 한 번에 모두 적는다. 비밀번호는 환경 변수로만 주고, 명령줄에는 이름만 적는다. 값을 적으면 프로세스 목록에 보인다.
    ```bash
    export ERP_COPY_SOURCE_PASSWORD="$POSTGRES_PASSWORD"
    export ERP_COPY_TARGET_PASSWORD="$(sed -n 's/^ERP_DB_PASSWORD=//p' deploy/.env)"
@@ -41,8 +46,8 @@
      --target-url=jdbc:postgresql://erp-db:5432/erp --target-user=erp; }
    copy copy <프로젝트 id>,<프로젝트 id> > copy.txt; echo $?
    ```
-   `copy verify <프로젝트 id>`는 아무것도 쓰지 않고 대조만 다시 한다.
-4. 다 보았으면 사본과 비밀번호를 지운다: `docker rm -f -v flowmat-copy; unset POSTGRES_PASSWORD ERP_COPY_SOURCE_PASSWORD ERP_COPY_TARGET_PASSWORD`.
+   `copy verify <프로젝트 id>`는 아무것도 쓰지 않고 대조만 다시 한다. 표시가 없어도 된다.
+5. 다 보았으면 사본과 비밀번호를 지운다: `docker rm -f -v flowmat-copy; unset POSTGRES_PASSWORD ERP_COPY_SOURCE_PASSWORD ERP_COPY_TARGET_PASSWORD`.
 
 소스에서 바로 돌릴 때는 `./gradlew copyData -PcopyArgs="copy --projects=... --source-url=... ..."`이다. 비밀번호는 같은 환경 변수로 준다.
 
@@ -82,9 +87,11 @@
 | 보이는 것 | 할 일 |
 |---|---|
 | `아직 옮길 수 없다` | 위 "옮길 수 없는 프로젝트" |
+| `표시되지 않은 프로젝트가 있다` | FlowMat에서 먼저 표시한다(위 3번). 표시 없이 옮기면 그 뒤에도 FlowMat에 ERP 기록이 쓰인다 |
+| `project_product_move 표가 없다` | FlowMat이 V200 전의 판이다. 먼저 올린다 |
 | `대상에 이미 기록이 있다` | 이미 복사했거나 누가 서비스를 썼다. 아래처럼 새 DB로 한다 |
 | `두 DB의 표가 맞지 않는다` | FlowMat과 이 서비스의 판이 다르다. 나온 칼럼을 보고 [판을 맞춘다](extraction.md) |
-| `lock timeout` | 서비스나 다른 복사가 대상에 쓰고 있다. 서비스를 멈추고 다시 한다 |
+| `lock timeout` | 서비스나 다른 복사가 대상에 쓰고 있거나, FlowMat에서 그 프로젝트의 ERP 쓰기나 표시 바꾸기가 끝나지 않았다. 서비스를 멈추고 다시 한다 |
 | `… 표를 옮기다 멈췄다` | 그 표의 기록을 대상이 받지 않았다. 메시지를 보고 FlowMat의 기록을 본다 |
 
 이미 채운 DB에 덧붙이거나 바뀐 것만 다시 옮기지 않는다. 처음부터 다시 하려면 **옮겨 보기용 DB를 통째로 버리고** 1번부터 한다. 사람들이 쓰기 시작한 DB에서는 하지 않는다.
@@ -109,12 +116,14 @@ copy return <프로젝트 id> > return.txt      # 돌려놓는다
 - 문서 번호, 마감한 달, 수불부가 여기 있는 그대로 간다. 다음 번호는 이어진다.
 - `try.txt`의 `[FlowMat에서 바뀔 것]`에 표마다 몇 건을 더하고 고치고 지우는지 나온다. 지우는 건수를 꼭 본다.
 - 한 트랜잭션이고, 복사할 때와 같은 대조로 두 쪽이 같을 때만 남긴다. 멈추면 FlowMat은 그대로다.
-- 다른 회사의 기록과 FlowMat의 다른 표는 건드리지 않는다. 다만 견주고 쓰는 동안 **FlowMat의 모든 회사가 ERP 기록을 읽을 수는 있어도 쓰지는 못한다.** 걸린 시간은 결과 끝에 나온다.
+- 다른 회사의 기록과 FlowMat의 다른 표는 건드리지 않는다. **도는 동안 다른 회사는 FlowMat에서 평소처럼 ERP 기록을 쓴다.** 돌려놓는 프로젝트만 잠근다.
+- **끝난 것을 본 다음에 FlowMat의 표시를 거둔다**(FlowMat의 `scripts/product-move/returned.sql`). 그때까지 그 프로젝트는 어느 쪽에도 쓸 수 없다. 먼저 거두면 도구가 거절한다.
 - 명령이 끝나기 전에 연결이 끊겨 결과를 모르면 `copy verify`로 본다. 같으면 돌려놓은 것이고, 다르면 FlowMat은 그대로다.
 - 돌려놓은 뒤에는 여기서 쓰지 않는다. 다시 옮길 때는 새 DB에 처음부터 복사한다.
 
 | 거절하는 말 | 까닭과 할 일 |
 |---|---|
+| `표시되지 않은 프로젝트가 있다` | FlowMat에 옮긴 표시가 없다. 이미 거두었다면 그 뒤에 FlowMat에 쓴 기록이 있는지부터 본다 |
 | `옮긴 뒤에 FlowMat에서도 ERP 기록이 바뀌었다` | 누가 FlowMat에도 썼다. 덮어쓰면 그것을 잃는다. 나온 표를 보고 사람이 정한다 |
 | `FlowMat의 DB가 바뀌었다` | 옮긴 뒤에 FlowMat의 마이그레이션이 더 돌았다. 옮길 때의 판과 지금 판이 나온다. 칼럼이 같아도 돌려놓지 않는다 |
 | `더하기만 하는 기록이 여기서 바뀌거나 없어졌다` | 수불부, 입고, 청구서 줄처럼 더하기만 하는 기록 23개 표는 바뀔 수 없다. 무언가 잘못되었으니 덮어쓰지 말고 까닭을 찾는다 |
@@ -127,13 +136,22 @@ copy return <프로젝트 id> > return.txt      # 돌려놓는다
 
 돌려놓아도 잃는 것: 여기서 아직 보내지 않은 알림. 그리고 이 서비스를 백업에서 복원한 적이 있으면 백업 뒤에 쓴 기록.
 
-**전환 전에 FlowMat에 먼저 있어야 하는 것**(아직 없다): 옮긴 프로젝트에 ERP 기록을 쓰지 못하게 막기. 누가 한 건이라도 쓰면 돌아갈 길이 막히는데, 그것을 돌아가려는 날에야 알게 된다. 또 전환한 뒤 14일 동안은 FlowMat에 마이그레이션이 있는 판을 내지 않아야 한다. 내면 돌아갈 길이 끝난다. 나머지는 ADR-002의 "What FlowMat has to do first"에 있다.
+## 순서
+
+| | 순서 |
+|---|---|
+| 전환 | FlowMat에서 **표시** → 복사 → 대조 → 새 서비스를 **연다** |
+| 되돌리기 | 새 서비스를 멈춘다 → 돌려놓기가 **커밋된다** → FlowMat에서 표시를 **거둔다** |
+
+- 표시하면 FlowMat은 그 프로젝트의 ERP 쓰기를 거절한다(FlowMat ADR-124). 한 건이라도 쓰면 돌아갈 길이 막히기 때문이다. 날마다의 순서는 FlowMat의 `docs/operations/erp-move.md`에 있다.
+- 도구는 FlowMat의 ERP 쓰기가 얻는 것과 같은 키를 프로젝트마다 잠근다: `pg_advisory_xact_lock(hashtextextended('product-move|erp|<project_id>', 0))`. 표시는 그다음에 읽고, 끝날 때까지 쥔다.
+- 전환한 뒤 14일 동안은 FlowMat에 마이그레이션이 있는 판을 내지 않아야 한다. 내면 돌아갈 길이 끝난다.
 
 ## 걸린 시간
 
 지어낸 기록 **2,007,009건**(수불 100만, 수주 10만과 줄 30만, 청구서 10만과 줄 30만, 입금 8만)을 복사하고 대조하는 데 **42.5초**, 대조만은 8초 걸렸다. CPU 4개인 한 기계에서 두 Postgres를 메모리 디스크에 두고 잰 값이라 실제 디스크와 네트워크에서는 더 걸린다. 회사의 시간은 그 회사의 사본으로 잰다. 도구의 메모리는 256 MB로 충분했다.
 
-같은 기록에서 재고 11,111건과 수불 11,111건, 수주 11,111건을 바꾸고 돌려놓는 데 **30.2초** 걸렸고, 그 가운데 **23.5초** 동안 FlowMat의 다른 회사가 ERP 기록을 쓰지 못했다. 바뀐 것이 적어도 전부를 대조하므로 시간은 회사의 기록 수를 따른다.
+같은 기록에서 재고 11,111건과 수불 11,111건, 수주 11,111건을 바꾸고 돌려놓는 데 **30.2초** 걸렸다. 바뀐 것이 적어도 전부를 대조하므로 시간은 회사의 기록 수를 따른다. 표를 통째로 잠그던 때에 잰 값이고, 그때는 그 가운데 23.5초 동안 다른 회사가 FlowMat에 ERP 기록을 쓰지 못했다. 지금은 기다리지 않는다. 걸리는 시간은 바꾼 뒤에 다시 재지 않았다.
 
 ## 무엇을 옮기나
 
@@ -167,8 +185,8 @@ id, 번호, 시각, 판(version)까지 그대로 옮긴다. 취소하거나 지�
 
 ## 다루지 않는 것
 
-- **전환.** 옮기는 동안과 그 뒤에 FlowMat에 쓰지 못하게 하기, 주소 바꾸기와 되돌리기가 없다.
-- FlowMat의 원래 기록은 지우지도 잠그지도 않는다. 전환할 때 FlowMat 쪽을 막지 않으면 같은 회사의 기록이 두 곳에 생긴다.
+- **전환.** 표시를 하거나 거두지 않고, 주소를 바꾸지 않는다. 표시는 운영자가 FlowMat에서 한다.
+- FlowMat의 원래 기록은 지우지 않는다. 표시가 있는 동안 FlowMat에서 볼 수만 있다.
 - 이미 기록이 있는 DB에 회사를 더 넣기.
 - 프로젝트를 알 수 없는 기록. 예를 들어 BOM 머리글이 없는 `bom_line`은 어느 프로젝트의 것도 아니어서 옮기지 않고, 세지도 않는다.
 - 실제 회사의 기록. 오래된 기록에 지금 규칙과 맞지 않는 것이 있으면 여기서 처음 드러날 수 있다.
@@ -188,4 +206,4 @@ CRM의 [옮기기 도구](https://github.com/Dev-Forge-Regime/flowmat-crm/blob/m
 
 ## 리허설
 
-`ErpDataCopyRehearsalTest`와 `ErpDataReturnRehearsalTest`가 CI마다 버리는 Postgres에서 같은 일을 한다. 원본의 표는 FlowMat의 V199까지를 그대로 뽑은 것이다(`src/test/resources/flowmat-source/`, 만드는 법은 [extraction.md](extraction.md)). 지어낸 회사의 기록은 서비스 자신이 적는다. 코드가 FlowMat과 같아서 FlowMat이 남길 기록과 같다.
+`ErpDataCopyRehearsalTest`와 `ErpDataReturnRehearsalTest`가 CI마다 버리는 Postgres에서 같은 일을 한다. 원본의 표는 FlowMat의 V200까지를 그대로 뽑은 것이다(`src/test/resources/flowmat-source/`, 만드는 법은 [extraction.md](extraction.md)). 지어낸 회사의 기록은 서비스 자신이 적는다. 코드가 FlowMat과 같아서 FlowMat이 남길 기록과 같다.

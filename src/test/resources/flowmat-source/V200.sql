@@ -1,4 +1,4 @@
--- The ERP's tables as FlowMat 4976a01b has them after V1 to V199, written by scripts/extract/baseline.sh.
+-- The ERP's tables as FlowMat 90c24629 has them after V1 to V200, written by scripts/extract/baseline.sh.
 -- Foreign keys to tables that are not here were left out; their columns stay as values:
 --   production_run.work_instruction_id -> work_instruction
 --   production_run.workflow_revision_id -> workflow_revision
@@ -836,6 +836,18 @@ CREATE TABLE project_edition (
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT ck_project_edition_mes_needs_flow CHECK (((NOT mes_enabled) OR flow_enabled)),
     CONSTRAINT ck_project_edition_some CHECK ((erp_enabled OR mes_enabled OR flow_enabled))
+);
+
+CREATE TABLE project_product_move (
+    project_id character varying(50) NOT NULL,
+    product character varying(10) NOT NULL,
+    moved_at timestamp with time zone NOT NULL,
+    moved_by character varying(100) NOT NULL,
+    returned_at timestamp with time zone,
+    returned_by character varying(100),
+    CONSTRAINT ck_project_product_move_returned CHECK (((returned_at IS NULL) = (returned_by IS NULL))),
+    CONSTRAINT project_product_move_moved_by_check CHECK ((btrim((moved_by)::text) <> ''::text)),
+    CONSTRAINT project_product_move_product_check CHECK (((product)::text = ANY ((ARRAY['erp'::character varying, 'mes'::character varying, 'crm'::character varying])::text[])))
 );
 
 CREATE TABLE purchase_approval_step (
@@ -1911,6 +1923,9 @@ ALTER TABLE ONLY production_run
 ALTER TABLE ONLY project_edition
     ADD CONSTRAINT project_edition_pkey PRIMARY KEY (project_id);
 
+ALTER TABLE ONLY project_product_move
+    ADD CONSTRAINT project_product_move_pkey PRIMARY KEY (project_id, product);
+
 ALTER TABLE ONLY purchase_approval_step
     ADD CONSTRAINT purchase_approval_step_pkey PRIMARY KEY (step_id);
 
@@ -2749,6 +2764,9 @@ ALTER TABLE ONLY payment_release
 
 ALTER TABLE ONLY project_edition
     ADD CONSTRAINT project_edition_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
+
+ALTER TABLE ONLY project_product_move
+    ADD CONSTRAINT project_product_move_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
 
 ALTER TABLE ONLY purchase_approval_step
     ADD CONSTRAINT purchase_approval_step_project_id_fkey FOREIGN KEY (project_id) REFERENCES purchase_setting(project_id);

@@ -48,10 +48,10 @@ abstract class Rehearsal {
     static void fillFlowMat() throws Exception {
         POSTGRES.start();
         run("postgres", "create database flowmat", "create database erp_empty", "create role " + READER + " login password 'reader'");
-        run("flowmat", resource("flowmat-source/V199.sql"), Files.readString(Path.of("src/main/resources/db/migration/V2__units.sql")),
+        run("flowmat", resource("flowmat-source/V200.sql"), Files.readString(Path.of("src/main/resources/db/migration/V2__units.sql")),
             // What the check of the version reads of Flyway's own table.
             "create table flyway_schema_history (installed_rank int primary key, version varchar(50), success boolean not null)",
-            "insert into flyway_schema_history values (196, '198', true), (197, '199', true)",
+            "insert into flyway_schema_history values (197, '199', true), (198, '200', true)",
             "insert into unit_master (unit_id, unit_code, unit_name, unit_type) values ('unit_roll', 'roll', '롤', 'count')");
         for (String project : List.of("prj_demo_main", COMPANY, OTHER, FACTORY)) {
             run("flowmat", "insert into project (project_id, project_name, owner_id) values ('" + project + "', '" + project + "', 'demo-owner')");
@@ -71,6 +71,8 @@ abstract class Rehearsal {
         run("flowmat", resource("flowmat-source/rest.sql"),
             "insert into work_order (work_order_id, project_id, work_order_number, work_order_title) values ('wo-1', '" + FACTORY + "', 'W-1', 'Mix')",
             "grant select on all tables in schema public to " + READER);
+        // As on the day: marked as moved first, then copied.
+        run("flowmat", "insert into project_product_move (project_id, product, moved_at, moved_by) select project_id, 'erp', now(), 'operator' from project");
         Flyway.configure().dataSource(url("erp_empty"), POSTGRES.getUsername(), POSTGRES.getPassword()).locations("classpath:db/migration")
             .load().migrate();
     }
@@ -194,6 +196,59 @@ abstract class Rehearsal {
             for (String sql : sqls) {
                 statement.execute(sql);
             }
+        }
+    }
+
+    static void unmark(String database, String project) throws SQLException {
+        run(database, "update project_product_move set returned_at = clock_timestamp(), returned_by = 'operator' where project_id = '" + project + "'");
+    }
+
+    /** What FlowMat asks before it writes an ERP record (its ADR-124 decision 3): the shared lock, tried and not waited for, then the mark. */
+    static boolean flowMatMayWrite(Connection flowMat, String project) throws SQLException {
+        return ask(flowMat, "select pg_try_advisory_xact_lock_shared(hashtextextended('product-move|erp|" + project + "', 0))")
+            && !ask(flowMat, "select exists(select 1 from project_product_move where project_id = '" + project
+                + "' and product = 'erp' and (returned_at is null or returned_at >= now()))");
+    }
+
+    static boolean ask(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement(); ResultSet row = statement.executeQuery(sql)) {
+            row.next();
+            return row.getBoolean(1);
+        }
+    }
+
+    /** Until a run of the tool waits for a lock that a test holds, which is halfway through it. */
+    static void untilItWaits(String database) throws Exception {
+        for (int i = 0; i < 400; i++) {
+            if (!query("postgres", "select 1 from pg_stat_activity where datname = '" + database + "' and wait_event_type = 'Lock'").isEmpty()) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("nothing waited in " + database);
+    }
+
+    /** Another company's day in FlowMat goes on: it writes ERP records of several tables and commits, without waiting. */
+    static void otherCompanyWrites(String flowMat) throws SQLException {
+        try (Connection connection = connect(flowMat); Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("set local lock_timeout = '1s'");
+            assertThat(flowMatMayWrite(connection, OTHER)).isTrue();
+            assertThat(statement.executeUpdate("update inventory set quantity = quantity + 1, available_quantity = available_quantity + 1 where project_id = '"
+                + OTHER + "'")).isPositive();
+            assertThat(statement.executeUpdate("update sales_order set note = 'during' where project_id = '" + OTHER + "'")).isPositive();
+            statement.execute("insert into partner (partner_id, project_id, partner_name, customer_yn, created_by, created_at) values ('p-during', '"
+                + OTHER + "', 'During', 'Y', 'u', now())");
+            connection.commit();
+        }
+    }
+
+    /** Even where the mark were lifted this moment, a write of the project finds its lock taken. */
+    static void theProjectIsHeld(String flowMat) throws SQLException {
+        try (Connection connection = connect(flowMat)) {
+            connection.setAutoCommit(false);
+            assertThat(ask(connection, "select pg_try_advisory_xact_lock_shared(hashtextextended('product-move|erp|" + COMPANY + "', 0))")).isFalse();
+            assertThat(flowMatMayWrite(connection, COMPANY)).isFalse();
         }
     }
 
