@@ -32,7 +32,7 @@ Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
 
 ## Screens
 
-`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places), `web-buying` (partners, suppliers, purchase orders and receipts), `web-sales` (quotes, sales orders, reservations, shipments, returns, prices, margins) and `web-billing` (invoices, receivables, payables, month closing, expenses, cash, ledgers). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
+`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places), `web-buying` (partners, suppliers, purchase orders and receipts), `web-sales` (quotes, sales orders, reservations, shipments, returns, prices, margins), `web-billing` (invoices, receivables, payables, month closing, expenses, cash, ledgers) and `web-bom-and-warehouse` (BOMs, warehouse tasks, stock counts and count plans). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
 
 What is different in `web/` from FlowMat's screens:
 
@@ -41,6 +41,7 @@ What is different in `web/` from FlowMat's screens:
 - The overview leaves out open deals (CRM) and work orders (MES).
 - Items, stock and LOTs leave out inspections, receipt checks and defects (quality) and the needs of open work orders (production). Of the files that also serve equipment and workers, `versionHistoryModel` and `equipmentScheduleModel`, only the one function that is used is here.
 - Purchase orders leave out receipt checks, and a return to a supplier cannot be tied to a nonconformity (quality). A return made in FlowMat that names one still shows its number.
+- BOMs leave out what the stock can make now and actual against planned scrap, whose figures FlowMat's production module works out. A pick list is for items, not for a work order (MES).
 - Sales orders leave out opening a quote from a deal (CRM), planning production and cancelling work orders with an order (MES).
 - Shipping also reloads what can still be held for the order (`useSalesShipments`); FlowMat shows the old amount until the page is opened again.
 - The wide tables of the cash book and the cash forecast take the keyboard, and the button that opens a customer's documents is named by the words on it.
