@@ -1,0 +1,133 @@
+import type { InvoiceSupplyTotalsDto, ReceivableDto } from '../../../entities/billing/api/useBilling'
+import type { PayableDto } from '../../../entities/billing/api/usePurchases'
+import type { SalesOrderDto } from '../../../entities/sales/api/useSalesOrders'
+import { compareDocumentNumbers } from '../../../shared/lib/documentNumber'
+import type { ItemDto } from '../../../shared/types/api'
+
+/** The last `count` months ending with today's, as yyyy-mm, oldest first. */
+export function lastMonths(today: string, count: number): string[] {
+  const [year, month] = today.split('-').map(Number)
+  return Array.from({ length: count }, (_, at) => {
+    const offset = month - 1 - (count - 1 - at)
+    const y = year + Math.floor(offset / 12)
+    const m = ((offset % 12) + 12) % 12 + 1
+    return `${y}-${String(m).padStart(2, '0')}`
+  })
+}
+
+export interface MonthTotal {
+  month: string
+  sales: number
+  purchases: number
+}
+
+/** The rows of one customer or supplier, by its identifier; every row when none is chosen. */
+export function forPartner<T extends { partnerId: string }>(rows: T[], partnerId: string): T[] {
+  return partnerId ? rows.filter((one) => one.partnerId === partnerId) : rows
+}
+
+/** The months of the chart, oldest first, with what was invoiced in each; a month the server has nothing for is 0. */
+export function monthRows(months: string[], sales: InvoiceSupplyTotalsDto | undefined, purchases: InvoiceSupplyTotalsDto | undefined): MonthTotal[] {
+  const of = (totals: InvoiceSupplyTotalsDto | undefined, month: string) => totals?.months.find((one) => one.month === month)?.supplyAmount ?? 0
+  return months.map((month) => ({ month, sales: of(sales, month), purchases: of(purchases, month) }))
+}
+
+/** A round number at or above the value, so a grid line has a plain label; 0 for none. */
+function roundUp(value: number): number {
+  if (value <= 0) return 0
+  const step = 10 ** Math.floor(Math.log10(value))
+  return Math.ceil(value / step) * step
+}
+
+/**
+ * How far the monthly chart reaches above and below 0. A month is below 0 when its credit notes are more than what was invoiced;
+ * without one nothing is drawn below, and with no value at all 1 above is only a scale.
+ */
+export function chartReach(months: MonthTotal[]): { above: number; below: number } {
+  const values = months.flatMap((one) => [one.sales, one.purchases])
+  const below = roundUp(-Math.min(0, ...values))
+  const above = roundUp(Math.max(0, ...values))
+  return { above: above || (below ? 0 : 1), below }
+}
+
+/** The last day of a month given as yyyy-mm. */
+export function monthEnd(month: string): string {
+  const [year, number] = month.split('-').map(Number)
+  return `${month}-${String(new Date(Date.UTC(year, number, 0)).getUTCDate()).padStart(2, '0')}`
+}
+
+export interface PartnerChoice {
+  partnerId: string
+  partnerName: string
+  customer: boolean
+  supplier: boolean
+}
+
+/**
+ * The customers and suppliers the overview has figures for, by identifier, named as their latest row names them: those on a sales
+ * or purchase invoice or owing or owed money. A partner both sold to and bought from is one choice.
+ */
+export function partnerChoices(customers: { partnerId: string; partnerName: string }[],
+  suppliers: { partnerId: string; partnerName: string }[]): PartnerChoice[] {
+  const byId = new Map<string, PartnerChoice>()
+  const add = (row: { partnerId: string; partnerName: string }, side: 'customer' | 'supplier') => {
+    if (!row.partnerId) return
+    const known = byId.get(row.partnerId) ?? { partnerId: row.partnerId, partnerName: row.partnerName, customer: false, supplier: false }
+    byId.set(row.partnerId, { ...known, partnerName: row.partnerName || known.partnerName, [side]: true })
+  }
+  customers.forEach((row) => add(row, 'customer'))
+  suppliers.forEach((row) => add(row, 'supplier'))
+  return [...byId.values()].sort((a, b) => a.partnerName.localeCompare(b.partnerName) || a.partnerId.localeCompare(b.partnerId))
+}
+
+/** The first day of today's month (yyyy-mm-dd). */
+export function monthStart(today: string): string {
+  return `${today.slice(0, 7)}-01`
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/** A day from the address, or the fallback when it is missing or not yyyy-mm-dd. */
+export function dayOr(value: string | null, fallback: string): string {
+  return value && DAY.test(value) ? value : fallback
+}
+
+/** What customers owe, or is owed to suppliers, and how much of it is past due. */
+export function owedTotals(rows: (ReceivableDto | PayableDto)[]): { balance: number; overdue: number; partners: number } {
+  return rows.reduce((sum, row) => ({
+    balance: sum.balance + row.balance,
+    overdue: sum.overdue + row.days1To30 + row.days31To60 + row.days61To90 + row.over90,
+    partners: sum.partners + (row.balance > 0 ? 1 : 0),
+  }), { balance: 0, overdue: 0, partners: 0 })
+}
+
+export interface OrderMargin {
+  salesOrderId: string
+  orderNumber: string
+  partnerName: string | null
+  revenue: number
+  /** Quantity times each item's standard unit cost; null when an item has no cost. */
+  cost: number | null
+  margin: number | null
+  rate: number | null
+}
+
+/**
+ * The margin of each confirmed order at standard cost (docs/architecture/adr/ADR-062-overview.md decision 3): its value less its
+ * quantities times the items' unit costs. An order with an item of no cost shows no margin rather than a wrong one.
+ */
+export function orderMargins(orders: SalesOrderDto[], items: ItemDto[], limit = 10): OrderMargin[] {
+  const costOf = new Map(items.map((item) => [item.itemId, item.unitCost && item.unitCost > 0 ? item.unitCost : null]))
+  return orders
+    .filter((one) => one.status === 'confirmed')
+    .sort((a, b) => compareDocumentNumbers(b.orderNumber, a.orderNumber))
+    .slice(0, limit)
+    .map((one) => {
+      const revenue = one.lines.reduce((sum, line) => sum + line.lineValue, 0)
+      const known = one.lines.every((line) => costOf.get(line.itemId) != null)
+      const cost = known ? one.lines.reduce((sum, line) => sum + line.quantity * (costOf.get(line.itemId) ?? 0), 0) : null
+      const margin = cost == null ? null : revenue - cost
+      return { salesOrderId: one.salesOrderId, orderNumber: one.orderNumber, partnerName: one.partnerName ?? null, revenue, cost, margin,
+        rate: margin == null || revenue === 0 ? null : margin / revenue }
+    })
+}
