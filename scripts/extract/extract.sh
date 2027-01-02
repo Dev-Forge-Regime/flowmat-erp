@@ -11,6 +11,9 @@ commit=$(git -C "$source" rev-parse --verify "$2^{commit}")
 branch=${3:-flowmat-history}
 [ "$(git -C "$source" rev-parse --is-shallow-repository)" = false ] || { echo "The FlowMat clone has to have its whole history." >&2; exit 1; }
 
+python3 -c "import importlib.metadata as m, sys; sys.exit(m.version('git-filter-repo') != '2.47.0')" 2>/dev/null ||
+	{ echo "Install git-filter-repo 2.47.0 (docs/extraction.md): another version may give other commit ids." >&2; exit 1; }
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git init -q "$work/flowmat"

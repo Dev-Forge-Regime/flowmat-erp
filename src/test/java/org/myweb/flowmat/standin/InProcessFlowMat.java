@@ -28,15 +28,15 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Profile("!over-http")
 public class InProcessFlowMat implements ClientHttpRequestFactory {
     private final MadeUpFlowMat flowMat;
-    private volatile boolean down;
+    private volatile String downFrom;
 
     InProcessFlowMat(MadeUpFlowMat flowMat) {
         this.flowMat = flowMat;
     }
 
-    /** FlowMat answers nobody until it is up again. */
-    public void down(boolean down) {
-        this.down = down;
+    /** FlowMat does not answer for paths that start with this until it is null again; {@code /} is all of them. */
+    public void downFrom(String path) {
+        this.downFrom = path;
     }
 
     @Override
@@ -47,7 +47,8 @@ public class InProcessFlowMat implements ClientHttpRequestFactory {
                 if (TransactionSynchronizationManager.isActualTransactionActive() && !SignedIn.direct()) {
                     throw new IllegalStateException("FlowMat was asked " + uri + " inside a transaction.");
                 }
-                if (down) {
+                String from = downFrom;
+                if (from != null && uri.getPath().startsWith("/api" + from)) {
                     throw new IOException("FlowMat is down.");
                 }
                 UriComponents asked = UriComponentsBuilder.fromUri(uri).build();
