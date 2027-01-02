@@ -3,22 +3,19 @@ import { dateLocale } from '../../../shared/lib/dateLocale'
 import { useMemo, useState, type FormEvent, useRef } from 'react'
 import {
   useBomActionMutation,
-  useBomBuildableQuery,
   useBomLineMutations,
   useBomRequirementsQuery,
   useBomsQuery,
-  useBuildableBomsQuery,
   useCreateBomMutation,
   type BomAction,
 } from '../../../entities/bom/api/useBoms'
-import type { BomDto, BomLineType, BuildableQuantityDto, ItemDto, UnitDto } from '../../../shared/types/api'
+import type { BomDto, BomLineType, ItemDto, UnitDto } from '../../../shared/types/api'
 import { errorMessage, errorStatus } from '../../../shared/lib/errorMessage'
 import { formatQty } from '../../../shared/lib/formatQty'
 import {
   BOM_ACTION_LABELS, bomActions, groupByTarget, isEditable, overlappingApproved, periodLabel, replacementEndDay, scrapLabel,
   scrapRateFromPercent, substituteLabel, substituteTargets,
 } from '../model/bomModel'
-import { shortBy, usableByMaterial } from '../model/buildableModel'
 import { BomRevisionCompare } from './BomRevisionCompare'
 import { BomLineImport } from './BomLineImport'
 import { BomCopyForm } from './BomCopyForm'
@@ -26,7 +23,6 @@ import { BomPeriodsPanel } from './BomPeriodsPanel'
 import { BomWhereUsed } from './BomWhereUsed'
 import { BomCostRollup } from './BomCostRollup'
 import { BomExplosion } from './BomExplosion'
-import { BomScrapPerformance } from './BomScrapPerformance'
 import { hasSubAssemblies, subAssemblyIds } from '../model/bomExplosionModel'
 import { LINE_TYPE_OPTIONS, lineSummary, lineTypeTag } from '../model/bomLineTypeModel'
 import { ItemScanInput } from './ItemScanInput'
@@ -35,24 +31,6 @@ import { t } from '../../../shared/i18n/t'
 import { StatusBadge } from '../../../shared/ui/StatusBadge'
 import { askConfirm, askText } from '../../../shared/ui/ask'
 import { EmptyState, LoadingState } from '../../../shared/ui/States'
-
-/** What an approved BOM could make from usable stock now; empty for other revisions. */
-function BuildableCell({ entry, itemLabel }: { entry: BuildableQuantityDto | undefined; itemLabel: Map<string, string> }) {
-  if (!entry) return null
-  if (entry.problem) {
-    return <span className="ui-warning" title={entry.problem}>{t('can\'t tell')}</span>
-  }
-  if (entry.buildable == null) return null
-  const limiting = entry.limitingItemId ? itemLabel.get(entry.limitingItemId) ?? entry.limitingItemId : null
-  return (
-    <span
-      style={{ color: Number(entry.buildable) > 0 ? undefined : 'var(--danger)' }}
-      title={limiting ? t('{limiting} runs out first', { limiting }) : undefined}
-    >
-      {t('can make {quantity}', { quantity: `${formatQty(entry.buildable)} ${entry.targetUnit}` })}
-    </span>
-  )
-}
 
 export function BomPanel({ projectId, items, units }: { projectId: string; items: ItemDto[]; units: UnitDto[] }) {
   const bomsQuery = useBomsQuery(projectId)
@@ -68,11 +46,6 @@ export function BomPanel({ projectId, items, units }: { projectId: string; items
   const listRef = useRef<HTMLElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const selected = boms.find((bom) => bom.bomId === selectedId) ?? null
-  const buildableQuery = useBuildableBomsQuery(projectId)
-  const buildableById = useMemo(
-    () => new Map((buildableQuery.data ?? []).map((entry) => [entry.bomId, entry])),
-    [buildableQuery.data],
-  )
 
   return (
     <div className="ui-split ui-split--side-380" data-list-form="899">
@@ -110,9 +83,6 @@ export function BomPanel({ projectId, items, units }: { projectId: string; items
                       {formatQty(bom.baseQuantity)} {bom.baseUnit}
                     </td>
                     <td className="ui-cell">{lineSummary(bom.lines)}</td>
-                    <td className="ui-cell ui-caption">
-                      <BuildableCell entry={buildableById.get(bom.bomId)} itemLabel={itemLabel} />
-                    </td>
                     <td className="ui-cell">
                       <StatusBadge kind="bom" status={bom.bomStatus} />
                     </td>
@@ -299,9 +269,6 @@ function BomDetail({
   const label = (itemId: string) => itemLabel.get(itemId) ?? itemId
   const [productionQty, setProductionQty] = useState(String(bom.baseQuantity))
   const requirementsQuery = useBomRequirementsQuery(bom.bomStatus === 'draft' ? null : bom.bomId, Number(productionQty))
-  const buildableQuery = useBomBuildableQuery(projectId, bom.bomStatus === 'draft' ? null : bom.bomId)
-  const buildable = buildableQuery.data
-  const usable = useMemo(() => usableByMaterial(buildable), [buildable])
 
   async function handleAddLine(e: FormEvent) {
     e.preventDefault()
@@ -522,31 +489,6 @@ function BomDetail({
 
       {bom.bomStatus !== 'draft' && (
         <div className="ui-section--divided">
-          {buildable && buildable.buildable != null && (
-            <p className="ui-para ui-small" data-testid="bom-buildable">
-              {t('Can make now:')}{' '}
-              <strong style={{ color: Number(buildable.buildable) > 0 ? undefined : 'var(--danger)' }}>
-                {formatQty(buildable.buildable)} {buildable.targetUnit}
-              </strong>
-              {buildable.limitingItemId && (
-                <span className="ui-dim"> · {t('{item} runs out first', { item: itemLabel.get(buildable.limitingItemId) ?? buildable.limitingItemId })}</span>
-              )}
-              {Number(buildable.buildable) > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setProductionQty(String(buildable.buildable))} data-act="inline"
-                  title={t('Work out the materials for this quantity')}
-                >
-                  {t('Use')}
-                </button>
-              )}
-            </p>
-          )}
-          {buildableQuery.isError && (
-            <p className="ui-danger ui-caption ui-para">
-              {errorMessage(buildableQuery.error, 'Could not work out what the stock can make.')}
-            </p>
-          )}
           <label className="ui-inline ui-small">
             <span>{t('Materials needed to make')}</span>
             <input
@@ -564,8 +506,6 @@ function BomDetail({
             <table aria-label={t('Materials this would take')} data-width="full" data-gap="above">
               <tbody>
                 {requirementsQuery.data.lines.map((r) => {
-                  const have = usable.get(r.childItemId)
-                  const short = shortBy(r.requiredItemQuantity, have)
                   return (
                     <tr key={r.bomLineId} className="ui-row">
                       <td className="ui-cell">
@@ -585,13 +525,6 @@ function BomDetail({
                           <span className="ui-meta--faint"> ({formatQty(r.requiredQuantity)} {r.lineUnit})</span>
                         )}
                       </td>
-                      <td className="ui-cell ui-right ui-caption">
-                        {have !== undefined && (
-                          <span style={{ color: short ? 'var(--danger)' : undefined, opacity: short ? 1 : 0.7 }}>
-                            {t('{quantity} in stock', { quantity: formatQty(have) })}{short ? ` · ${t('{quantity} short', { quantity: formatQty(short) })}` : ''}
-                          </span>
-                        )}
-                      </td>
                       <td className="ui-cell ui-right" style={{ opacity: r.lineCost == null ? 0.5 : 1 }}>
                         {r.lineCost == null ? t('no cost') : formatQty(r.lineCost)}
                       </td>
@@ -600,7 +533,6 @@ function BomDetail({
                 })}
                 <tr>
                   <td className="ui-cell"><strong>{t('Material cost')}</strong></td>
-                  <td className="ui-cell" />
                   <td className="ui-cell" />
                   <td className="ui-cell ui-right">
                     <strong>{formatQty(requirementsQuery.data.materialCost ?? 0)}</strong>
@@ -647,9 +579,6 @@ function BomDetail({
           )}
           {bom.bomStatus === 'approved' && hasSubAssemblies(bom, subAssemblies) && Number(productionQty) > 0 && (
             <BomExplosion bomId={bom.bomId} quantity={Number(productionQty)} />
-          )}
-          {(bom.bomStatus === 'approved' || bom.bomStatus === 'retired') && (
-            <BomScrapPerformance projectId={projectId} bomId={bom.bomId} itemLabel={itemLabel} />
           )}
         </div>
       )}

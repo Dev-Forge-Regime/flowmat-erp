@@ -21,6 +21,11 @@ import { ItemDetail } from './ItemDetail'
 import { ItemInfoFields } from './ItemInfoFields'
 import { EMPTY_ITEM_INFO, itemInfoForm, itemInfoPayload } from '../model/itemInfoModel'
 import { EMPTY_ITEM_FILTER, duplicateCodes, filterItems, type ItemFilter } from '../model/listFilterModel'
+import { BomPanel } from './BomPanel'
+import { CountHistory } from './CountHistory'
+import { CountPanel } from './CountPanel'
+import { CountPlansPanel } from './CountPlansPanel'
+import { WarehouseTasksPanel } from './WarehouseTasksPanel'
 import { PurchaseOrdersPanel } from './PurchaseOrdersPanel'
 import { SuppliersPanel } from './SuppliersPanel'
 import { StockAnalysisPanel } from './StockAnalysisPanel'
@@ -39,9 +44,10 @@ import { FilterChips } from '../../../shared/ui/FilterChips'
 /** The tabs, gathered by kind of work (docs/design/ui-direction.md). */
 // Only the tabs that are here; the groups and labels are FlowMat's, so each area adds its own back.
 const TAB_GROUPS = [
-  { label: 'Master data', tabs: ['items', 'units'] },
+  { label: 'Master data', tabs: ['items', 'boms', 'units'] },
   { label: 'On hand', tabs: ['stock', 'lots', 'movements', 'locations'] },
-  { label: 'Buying and moving', tabs: ['purchasing'] },
+  { label: 'Counting', tabs: ['count', 'count-plans'] },
+  { label: 'Buying and moving', tabs: ['purchasing', 'tasks'] },
   { label: 'Reports', tabs: ['analysis'] },
 ] as const
 const TABS = TAB_GROUPS.flatMap((group) => group.tabs)
@@ -50,7 +56,11 @@ const TAB_LABELS: Record<Tab, string> = {
   items: 'Items',
   stock: 'Stock',
   movements: 'Movements',
+  tasks: 'Tasks',
   purchasing: 'Purchasing',
+  count: 'Count',
+  'count-plans': 'Count plans',
+  boms: 'BOMs',
   analysis: 'Analysis',
   lots: 'LOTs',
   units: 'Units',
@@ -254,6 +264,15 @@ export function InventoryRoute() {
       </div>
 
       {tab === 'stock' && <StockPanel projectId={projectId} items={items} unitOf={unitOf} />}
+      {tab === 'tasks' && <WarehouseTasksPanel projectId={projectId} items={items} />}
+      {tab === 'count' && (
+        <>
+          <CountPanel projectId={projectId} items={items} />
+          <CountHistory projectId={projectId} />
+        </>
+      )}
+      {tab === 'count-plans' && <CountPlansPanel key={projectId} projectId={projectId} items={items} />}
+      {tab === 'boms' && <BomPanel projectId={projectId} items={items} units={units} />}
       {tab === 'movements' && <MovementsTab projectId={projectId} items={items} />}
       {tab === 'analysis' && (
         <>

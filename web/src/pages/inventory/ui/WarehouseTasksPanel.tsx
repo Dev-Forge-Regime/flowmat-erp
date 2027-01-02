@@ -8,7 +8,6 @@ import {
   type WarehouseTaskCompletionInput,
   type WarehouseTaskStatus,
 } from '../../../entities/inventory/api/useWarehouseTasks'
-import { useProjectOpenWorkOrdersQuery } from '../../../entities/production/api/useWorkOrders'
 import { useCurrentUserQuery } from '../../../entities/auth/api/useCurrentUserQuery'
 import { useProjectMembersQuery } from '../../../entities/project/api/useProjectMembersQuery'
 import { errorMessage } from '../../../shared/lib/errorMessage'
@@ -22,7 +21,6 @@ import {
   movableRecords,
   partQuantity,
   pickPayload,
-  pickableOrders,
   putawayPayload,
   scannerTasks,
   shortageText,
@@ -41,15 +39,17 @@ const STATUS_FILTERS: { value: WarehouseTaskStatus | ''; label: string }[] = [
   { value: 'cancelled', label: 'Cancelled' },
 ]
 
+// A pick list is for items here: picking for a work order belongs to the MES.
+const EMPTY_ITEM_PICK = { ...EMPTY_PICK, mode: 'items' as const }
+
 /**
  * Putaway and pick tasks (docs/domain/warehouse-task.md): plan moves of stock to a place, then do them one by one; doing
- * a task records an ordinary transfer. A pick list plans picks to a staging place for a work order's materials or for
- * given items, first-expiring LOTs first.
+ * a task records an ordinary transfer. A pick list plans picks to a staging place for given items,
+ * first-expiring LOTs first.
  */
 export function WarehouseTasksPanel({ projectId, items }: { projectId: string; items: ItemDto[] }) {
   const [status, setStatus] = useState<WarehouseTaskStatus | ''>('open')
   const openQuery = useWarehouseTasksQuery(projectId, 'open')
-  const workOrdersQuery = useProjectOpenWorkOrdersQuery(projectId)
   const { create, pickList, complete, cancel, assign } = useWarehouseTaskMutations(projectId)
   // Who does a task (W7): the signed-in user and the project's members can be given open tasks.
   const me = useCurrentUserQuery().data?.userId ?? null
@@ -64,7 +64,7 @@ export function WarehouseTasksPanel({ projectId, items }: { projectId: string; i
   const [picked, setPicked] = useState<InventoryDto | null>(null)
   const pickedNow = useStockRecordQuery(projectId, putaway.inventoryId || null, picked ?? undefined).data
   const [putawayError, setPutawayError] = useState<string | null>(null)
-  const [pick, setPick] = useState(EMPTY_PICK)
+  const [pick, setPick] = useState(EMPTY_ITEM_PICK)
   const [pickError, setPickError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const [reason, setReason] = useState('')
@@ -83,7 +83,6 @@ export function WarehouseTasksPanel({ projectId, items }: { projectId: string; i
   const openTasks = openQuery.data ?? []
   const selected = movableRecords(pickedNow ? [pickedNow] : [], openTasks, itemLabel)[0] as InventoryDto | undefined
   const free = selected ? freeToMove(selected, openTasks) : 0
-  const orders = pickableOrders(workOrdersQuery.data ?? [])
   const tasks = tasksQuery.data?.pages.flatMap((page) => page.items) ?? []
   const rowError = complete.isError ? errorMessage(complete.error) : cancel.isError ? errorMessage(cancel.error)
     : assign.isError ? errorMessage(assign.error) : null
@@ -266,45 +265,23 @@ export function WarehouseTasksPanel({ projectId, items }: { projectId: string; i
 
         <form aria-label={t('Pick list')} onSubmit={submitPick} className="ui-grid ui-small">
           <h3 className="ui-flush">{t('Pick list')}</h3>
-          <div role="radiogroup" aria-label={t('Pick for')} className="ui-flex-12">
-            <label><input type="radio" checked={pick.mode === 'order'} onChange={() => setPick({ ...pick, mode: 'order' })} /> {t('A work order')}</label>
-            <label><input type="radio" checked={pick.mode === 'items'} onChange={() => setPick({ ...pick, mode: 'items' })} /> {t('Items')}</label>
-          </div>
-          {pick.mode === 'order' ? (
-            <>
-              <label className="ui-field">{t('Work order')}
-                <select value={pick.workOrderId} onChange={(event) => setPick({ ...pick, workOrderId: event.target.value })}>
+          <fieldset className="ui-fieldset ui-grid">
+            <legend className="ui-caption">{t('Items, in each item\'s stock unit')}</legend>
+            {pick.lines.map((line, index) => (
+              <div key={index} className="ui-pair ui-pair--fit">
+                <select aria-label={t('Item {index}', { index: index + 1 })} value={line.itemId} onChange={(event) => setPick({
+                  ...pick, lines: pick.lines.map((one, at) => (at === index ? { ...one, itemId: event.target.value } : one)),
+                })}>
                   <option value="">{t('Choose...')}</option>
-                  {orders.map((order) => (
-                    <option key={order.workOrderId} value={order.workOrderId}>
-                      {order.workOrderNumber} · {order.workOrderTitle} · {formatQty(order.targetQuantity ?? 0)}
-                    </option>
-                  ))}
+                  {items.map((item) => <option key={item.itemId} value={item.itemId}>{item.itemCode} · {item.itemName}</option>)}
                 </select>
-              </label>
-              <label className="ui-field">{t('Quantity to pick for (empty: the whole order)')}
-                <input inputMode="decimal" value={pick.quantity} onChange={(event) => setPick({ ...pick, quantity: event.target.value })} />
-              </label>
-            </>
-          ) : (
-            <fieldset className="ui-fieldset ui-grid">
-              <legend className="ui-caption">{t('Items, in each item\'s stock unit')}</legend>
-              {pick.lines.map((line, index) => (
-                <div key={index} className="ui-pair ui-pair--fit">
-                  <select aria-label={t('Item {index}', { index: index + 1 })} value={line.itemId} onChange={(event) => setPick({
-                    ...pick, lines: pick.lines.map((one, at) => (at === index ? { ...one, itemId: event.target.value } : one)),
-                  })}>
-                    <option value="">{t('Choose...')}</option>
-                    {items.map((item) => <option key={item.itemId} value={item.itemId}>{item.itemCode} · {item.itemName}</option>)}
-                  </select>
-                  <input aria-label={t('Quantity {index}', { index: index + 1 })} inputMode="decimal" value={line.quantity} onChange={(event) => setPick({
-                    ...pick, lines: pick.lines.map((one, at) => (at === index ? { ...one, quantity: event.target.value } : one)),
-                  })} />
-                </div>
-              ))}
-              <button type="button" onClick={() => setPick({ ...pick, lines: [...pick.lines, { itemId: '', quantity: '' }] })}>{t('Add item')}</button>
-            </fieldset>
-          )}
+                <input aria-label={t('Quantity {index}', { index: index + 1 })} inputMode="decimal" value={line.quantity} onChange={(event) => setPick({
+                  ...pick, lines: pick.lines.map((one, at) => (at === index ? { ...one, quantity: event.target.value } : one)),
+                })} />
+              </div>
+            ))}
+            <button type="button" onClick={() => setPick({ ...pick, lines: [...pick.lines, { itemId: '', quantity: '' }] })}>{t('Add item')}</button>
+          </fieldset>
           <label className="ui-field">{t('Pick to')}
             <input list={LOCATION_OPTIONS_ID} maxLength={100} value={pick.stagingLocation}
               onChange={(event) => setPick({ ...pick, stagingLocation: event.target.value })} />
