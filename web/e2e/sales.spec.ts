@@ -28,6 +28,9 @@ test('a quote becomes an order, is shipped and partly comes back, and the ledger
   await shipping.getByRole('button', { name: '출하하기' }).click()
   await expect(shipping.getByRole('table', { name: '출하 내역' }).getByText('20,000')).toBeVisible()
 
+  // Nothing is left to ship, so nothing is left to hold.
+  await expect(page.getByRole('button', { name: '재고 잡아 두기' })).toHaveCount(0)
+
   const back = page.getByRole('region', { name: '반품', exact: true })
   await back.getByRole('combobox', { name: '출하한 줄' }).selectOption({ index: 1 })
   await back.getByLabel('수량', { exact: true }).fill('1')
