@@ -1,6 +1,7 @@
 package org.myweb.flowmat.migration;
 
 import java.io.PrintStream;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -132,15 +133,13 @@ final class Comparison {
     }
 
     /** @param columns by table, the same on both sides */
-    static Result compare(Connection source, Connection target, Map<String, List<String>> columns) throws SQLException {
+    static Result compare(Connection source, Connection target, List<ErpTables.Table> compared, Map<String, List<String>> columns)
+        throws SQLException {
         List<TableCheck> tables = new ArrayList<>();
-        for (ErpTables.Table table : ErpTables.ALL) {
-            // The sum does not depend on the order the rows are read in, and needs no memory for them.
-            String sql = "select count(*), coalesce(sum(('x' || substr(md5(row(" + String.join(", ", columns.get(table.name()))
-                + ")::text), 1, 15))::bit(60)::bigint::numeric), 0) from " + table.name() + " where " + table.scope();
-            String[] left = countAndSum(source, sql);
-            String[] right = countAndSum(target, sql);
-            tables.add(new TableCheck(table.name(), Long.parseLong(left[0]), Long.parseLong(right[0]), left[1].equals(right[1])));
+        for (ErpTables.Table table : compared) {
+            Content left = content(source, table, columns.get(table.name()));
+            Content right = content(target, table, columns.get(table.name()));
+            tables.add(new TableCheck(table.name(), left.rows(), right.rows(), left.sum().equals(right.sum())));
         }
         List<FigureCheck> figures = new ArrayList<>();
         for (Figure figure : FIGURES) {
@@ -150,10 +149,17 @@ final class Comparison {
         return new Result(tables, figures);
     }
 
-    private static String[] countAndSum(Connection connection, String sql) throws SQLException {
+    /** A table's rows of the chosen projects, and a sum over every column of them. */
+    record Content(long rows, BigDecimal sum) {
+    }
+
+    static Content content(Connection connection, ErpTables.Table table, List<String> columns) throws SQLException {
+        // The sum does not depend on the order the rows are read in, and needs no memory for them.
+        String sql = "select count(*), coalesce(sum(('x' || substr(md5(row(" + String.join(", ", columns)
+            + ")::text), 1, 15))::bit(60)::bigint::numeric), 0) from " + table.name() + " where " + table.scope();
         try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
             rows.next();
-            return new String[] {rows.getString(1), rows.getString(2)};
+            return new Content(rows.getLong(1), rows.getBigDecimal(2));
         }
     }
 
