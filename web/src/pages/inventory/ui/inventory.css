@@ -1,0 +1,133 @@
+/*
+ * Narrow screens (a phone): a tab wider than the screen scrolls sideways inside the inventory page instead of widening
+ * the whole page (docs/domain/warehouse-task.md W9). Wide screens are untouched.
+ */
+@media (max-width: 760px) {
+  .inventory-route {
+    /* #root is a column flex box, so without a width the page takes its content's width. */
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    overflow-x: auto;
+  }
+}
+
+/* A long option list (every item in the project) never makes a form wider than the column it sits in. */
+.inventory-route form select {
+  max-width: 100%;
+}
+
+.equipment-panel-layout {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+@media (max-width: 760px) {
+  .equipment-panel-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.inv-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inv-tabs__group {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding-top: 18px;
+}
+
+.inv-tabs__group::before {
+  content: attr(data-label);
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  padding: 0 var(--space-2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inv-tab {
+  padding: 6px var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inv-tab:hover {
+  color: var(--text-h);
+}
+
+.inv-tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.inv-level {
+  margin-left: var(--space-2);
+}
+
+/* On a narrow screen the list and its form are stacked: a 340px form beside the list left the list no room. */
+@media (max-width: 899px) {
+  .inventory-route .ui-split,
+  .inventory-route .ui-columns--form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A form's fields never widen it past its card: an input's own width would otherwise push out of the column. */
+.inventory-route :is(.ui-panel, .ui-section) .ui-field {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.inventory-route :is(.ui-panel, .ui-section) .ui-field > :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inventory-route :is(.ui-panel, .ui-section) .ui-cols-2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* Purchase orders and suppliers: the list's cells keep apart. */
+.inventory-route table:not([data-density], [data-size]) :is(th, td):not([class*='inv-'], [class*='ui-cell']) {
+  padding: 6px 8px;
+}
+
+/* The list alone scrolls sideways on a narrow screen; the import and filter above it stay put. */
+.inv-item-table :is(th, td):nth-child(2) {
+  min-width: 120px;
+}
+
+.inv-item-table :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(6)) {
+  white-space: nowrap;
+}
+
+/* On a phone the page above scrolls sideways, and what sticks would stick to it, not to the screen. The Items tab keeps
+   its wide tables in their own scroll boxes, so there the page need not scroll. */
+@media (max-width: 760px) {
+  .inventory-route:has(.inv-item-submit) {
+    overflow-x: clip;
+  }
+}
+
+/* The item form is longer than the screen; its button stays in sight while the form is. */
+.inv-item-submit {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--space-2);
+  background: var(--bg);
+}
