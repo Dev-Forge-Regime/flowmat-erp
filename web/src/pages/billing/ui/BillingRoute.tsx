@@ -68,7 +68,8 @@ export function BillingRoute() {
 function CompanyDetails({ projectId }: { projectId: string }) {
   const query = useBillingProfileQuery(projectId)
   const save = useSaveBillingProfile(projectId)
-  const [form, setForm] = useState<ProfileForm>(profileForm(null))
+  // Nothing can be typed before the saved details are there: they would replace it.
+  const [form, setForm] = useState<ProfileForm | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (query.isSuccess) setForm(profileForm(query.data))
@@ -84,17 +85,19 @@ function CompanyDetails({ projectId }: { projectId: string }) {
   ]
   return <form aria-label={t('Company details')} className="ui-stack--snug" onSubmit={(event) => {
     event.preventDefault()
+    if (!form) return
     const payload = profilePayload(form)
     setError(payload.error)
     if (payload.input) save.mutate({ input: payload.input, expectedVersion: query.data?.version ?? null })
   }}>
     <h2 className="ui-flush">{t('Company details')}</h2>
     {query.isSuccess && !query.data && <p className="inspector-hint">{t('Enter your business details once; every invoice shows them.')}</p>}
-    {fields.map(({ field, label, max }) => <label key={field}>{label}<input value={form[field]} maxLength={max}
-      onChange={(event) => setForm({ ...form, [field]: event.target.value })} /></label>)}
+    {fields.map(({ field, label, max }) => <label key={field}>{label}<input value={form?.[field] ?? ''} maxLength={max} disabled={!form}
+      onChange={(event) => { if (form) setForm({ ...form, [field]: event.target.value }) }} /></label>)}
+    {query.isError && !form && <p role="alert">{errorMessage(query.error)}</p>}
     {(error ?? (save.isError ? errorMessage(save.error) : null)) && <p role="alert">{error ?? errorMessage(save.error)}</p>}
     {save.isSuccess && <p role="status">{t('Saved.')}</p>}
-    <button type="submit" disabled={save.isPending}>{t('Save company details')}</button>
+    <button type="submit" disabled={!form || save.isPending}>{t('Save company details')}</button>
   </form>
 }
 
