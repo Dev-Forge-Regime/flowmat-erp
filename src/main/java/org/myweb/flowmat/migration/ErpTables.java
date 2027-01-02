@@ -12,15 +12,21 @@ final class ErpTables {
     /** Shared by every project of FlowMat, so copied whole, in place of those V2 puts in. */
     static final String UNITS = "unit_master";
 
-    /** What FlowMat sent or still has to send. It goes on sending its own; here they would be sent twice. */
-    static final Set<String> NOT_COPIED = Set.of("outbox_event", "outbox_delivery");
+    /** FlowMat's own sweep opens and closes these, so they say nothing about whether someone worked there. */
+    static final String ALERTS = "stock_alert";
+
+    /** Written by the copy: what it left in FlowMat. */
+    static final String LEFT = "flowmat_copy";
+
+    /** What FlowMat sent or still has to send: it goes on sending its own, and here they would be sent twice. And the copy's own note. */
+    static final Set<String> NOT_COPIED = Set.of("outbox_event", "outbox_delivery", LEFT);
 
     /**
      * @param parent the table that says which project a row is of; null when the row says so itself
      * @param parentKey the column that names the parent's row, called the same in both
      */
     record Table(String name, String parent, String parentKey) {
-        /** Which rows are the chosen projects'. */
+        /** Which rows are the chosen projects'. Starts with a column of the table, so an alias can go before it; not for the units. */
         String scope() {
             if (name.equals(UNITS)) {
                 return "true";

@@ -27,11 +27,13 @@ import org.postgresql.copy.CopyOut;
  * (docs/data-copy.md). FlowMat's side is only read, as it was at one moment. The target is written in one transaction, which is
  * kept only when both sides then agree, so a run that stops leaves it empty.
  *
- * <p>Modes: {@code copy} copies and compares; {@code verify} only compares. Exit status: 0 when the two agree and nothing needs
+ * <p>Modes: {@code copy} copies and compares; {@code verify} only compares; {@code return} brings back into FlowMat what was written
+ * here since ({@link ErpDataReturn}), and {@code try-return} does the same and undoes it. In all of them the source is FlowMat and
+ * the target this service. Exit status: 0 when the two agree and nothing needs
  * a look first, 1 when not, 2 for a run that was refused or failed.
  */
 public final class ErpDataCopy {
-    public enum Mode { COPY, VERIFY }
+    public enum Mode { COPY, VERIFY, TRY_RETURN, RETURN }
 
     /** Passwords come from the environment, never from the command line. */
     public record Options(Mode mode, List<String> projects, String sourceUrl, String sourceUser, String sourcePassword, String targetUrl,
@@ -44,6 +46,8 @@ public final class ErpDataCopy {
             super(message);
         }
     }
+
+    private static final List<String> MODES = List.of("copy", "verify", "try-return", "return");
 
     private ErpDataCopy() {
     }
@@ -69,14 +73,14 @@ public final class ErpDataCopy {
         for (String arg : args) {
             if (arg.startsWith("--") && arg.contains("=")) {
                 named.put(arg.substring(2, arg.indexOf('=')), arg.substring(arg.indexOf('=') + 1));
-            } else if (mode == null && (arg.equals("copy") || arg.equals("verify"))) {
-                mode = Mode.valueOf(arg.toUpperCase(Locale.ROOT));
+            } else if (mode == null && MODES.contains(arg)) {
+                mode = Mode.valueOf(arg.toUpperCase(Locale.ROOT).replace('-', '_'));
             } else if (!arg.isBlank()) {
                 throw new Refused("알 수 없는 인자: " + arg);
             }
         }
         if (mode == null) {
-            throw new Refused("copy 또는 verify를 적는다");
+            throw new Refused("copy, verify, try-return, return 가운데 하나를 적는다");
         }
         List<String> projects = Arrays.stream(required(named, "projects").split(",")).map(String::trim).filter(one -> !one.isEmpty())
             .distinct().toList();
@@ -101,39 +105,62 @@ public final class ErpDataCopy {
     }
 
     static Comparison.Result run(Options options, PrintStream out) throws SQLException {
-        long started = System.nanoTime();
-        try (Connection source = DriverManager.getConnection(options.sourceUrl(), options.sourceUser(), options.sourcePassword());
-             Connection target = DriverManager.getConnection(options.targetUrl(), options.targetUser(), options.targetPassword())) {
-            prepare(source, options.projects(), true);
-            prepare(target, options.projects(), options.mode() == Mode.VERIFY);
-            requireTheRightDatabases(source, target);
-            Map<String, List<String>> columns = sameColumns(source, target);
-            if (options.mode() == Mode.COPY) {
-                List<String> reasons = MoveCheck.reasonsToWait(source, options.projects());
-                if (!reasons.isEmpty()) {
-                    throw new Refused("아직 옮길 수 없다(ADR-001). 아무것도 쓰지 않았다.\n  " + String.join("\n  ", reasons));
-                }
-                lockEmpty(target);
-                for (ErpTables.Table table : ErpTables.ALL) {
-                    copy(source, target, table, columns.get(table.name()));
-                }
-                analyze(target);
+        try (Connection flowMat = DriverManager.getConnection(options.sourceUrl(), options.sourceUser(), options.sourcePassword());
+             Connection here = DriverManager.getConnection(options.targetUrl(), options.targetUser(), options.targetPassword())) {
+            boolean back = options.mode() == Mode.TRY_RETURN || options.mode() == Mode.RETURN;
+            prepare(flowMat, options.projects(), !back);
+            prepare(here, options.projects(), options.mode() == Mode.VERIFY);
+            requireTheRightDatabases(flowMat, here);
+            Map<String, List<String>> columns = sameColumns(flowMat, here);
+            Comparison.Result result = back ? new ErpDataReturn(flowMat, here, options.projects(), columns, out).run(options.mode() == Mode.RETURN)
+                : options.mode() == Mode.COPY ? copy(flowMat, here, options.projects(), columns, out)
+                : Comparison.compare(flowMat, here, ErpTables.ALL, columns);
+            if (options.mode() == Mode.VERIFY) {
+                Comparison.print(result, out);
             }
-            Comparison.Result result = Comparison.compare(source, target, columns);
-            Comparison.print(result, out);
-            if (options.mode() == Mode.COPY) {
-                if (!result.same()) {
-                    target.rollback();
-                    throw new Refused("옮긴 기록이 FlowMat과 달라 되돌렸다. 대상은 비어 있다.");
-                }
-                target.commit();
-                out.printf("옮김: 프로젝트 %d개, %,d건, %.1f초%n", options.projects().size(), result.rows(), (System.nanoTime() - started) / 1e9);
-            }
-            List<String> notes = MoveCheck.staysBehind(source);
+            List<String> notes = back ? List.of() : MoveCheck.staysBehind(flowMat);
             if (!notes.isEmpty()) {
                 out.println("\n[옮기지 않는 것 가운데 알아 둘 것]\n  " + String.join("\n  ", notes));
             }
             return result;
+        }
+    }
+
+    private static Comparison.Result copy(Connection source, Connection target, List<String> projects, Map<String, List<String>> columns,
+                                          PrintStream out) throws SQLException {
+        long started = System.nanoTime();
+        requireNothingToWaitFor(source, projects, "아직 옮길 수 없다(ADR-001). 아무것도 쓰지 않았다.");
+        lockEmpty(target);
+        for (ErpTables.Table table : ErpTables.ALL) {
+            copy(source, "select " + String.join(", ", columns.get(table.name())) + " from " + table.name() + " where " + table.scope(),
+                target, table.name(), columns.get(table.name()));
+        }
+        analyze(target);
+        Comparison.Result result = Comparison.compare(source, target, ErpTables.ALL, columns);
+        Comparison.print(result, out);
+        if (!result.same()) {
+            target.rollback();
+            throw new Refused("옮긴 기록이 FlowMat과 달라 되돌렸다. 대상은 비어 있다.");
+        }
+        ErpDataReturn.writeDownWhatWasLeft(target, projects, columns);
+        target.commit();
+        out.printf("옮김: 프로젝트 %d개, %,d건, %.1f초%n", projects.size(), result.rows(), (System.nanoTime() - started) / 1e9);
+        return result;
+    }
+
+    static void requireNothingToWaitFor(Connection flowMat, List<String> projects, String refusal) throws SQLException {
+        List<String> reasons = MoveCheck.reasonsToWait(flowMat, projects);
+        if (!reasons.isEmpty()) {
+            throw new Refused(refusal + "\n  " + String.join("\n  ", reasons));
+        }
+    }
+
+    /** Which projects a connection's statements are about. */
+    static void choose(Connection connection, List<String> projects) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("select set_config(?, ?, false)")) {
+            statement.setString(1, ErpTables.CHOSEN);
+            statement.setString(2, String.join(",", projects));
+            statement.execute();
         }
     }
 
@@ -150,11 +177,7 @@ public final class ErpDataCopy {
                 throw new Refused("프로젝트 id에 쉼표가 있다: " + project);
             }
         }
-        try (PreparedStatement statement = connection.prepareStatement("select set_config(?, ?, false)")) {
-            statement.setString(1, ErpTables.CHOSEN);
-            statement.setString(2, String.join(",", projects));
-            statement.execute();
-        }
+        choose(connection, projects);
         connection.setReadOnly(readOnly);
         if (readOnly) {
             // Every table as it was at one moment: documents and the stock they moved belong together, and FlowMat may be in use.
@@ -221,14 +244,26 @@ public final class ErpDataCopy {
         return found;
     }
 
-    /** Keeps the service and another copy from writing until this one is done, and takes only a target without any record. */
-    private static void lockEmpty(Connection target) throws SQLException {
+    /** Keeps everyone else from writing the service's tables until this is done; they can read. */
+    private static List<String> lock(Connection here) throws SQLException {
         List<String> tables = new ArrayList<>(ErpTables.ALL.stream().map(ErpTables.Table::name).toList());
         tables.addAll(ErpTables.NOT_COPIED);
-        List<String> filled = new ArrayList<>();
-        try (Statement statement = target.createStatement()) {
+        lock(here, tables);
+        return tables;
+    }
+
+    static void lock(Connection connection, List<String> tables) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
             statement.execute("set local lock_timeout = '10s'");
             statement.execute("lock table " + String.join(", ", tables) + " in exclusive mode");
+        }
+    }
+
+    /** Takes only a target without any record. */
+    private static void lockEmpty(Connection target) throws SQLException {
+        List<String> tables = lock(target);
+        List<String> filled = new ArrayList<>();
+        try (Statement statement = target.createStatement()) {
             for (String table : tables) {
                 try (ResultSet rows = statement.executeQuery("select exists(select 1 from " + table + ")")) {
                     rows.next();
@@ -247,17 +282,16 @@ public final class ErpDataCopy {
     }
 
     /** As PostgreSQL writes and reads them itself, so no value passes through a Java type. */
-    private static void copy(Connection source, Connection target, ErpTables.Table table, List<String> columns) throws SQLException {
-        String list = String.join(", ", columns);
-        CopyOut read = manager(source).copyOut("copy (select " + list + " from " + table.name() + " where " + table.scope() + ") to stdout");
+    static void copy(Connection from, String select, Connection to, String table, List<String> columns) throws SQLException {
+        CopyOut read = manager(from).copyOut("copy (" + select + ") to stdout");
         try {
-            CopyIn write = manager(target).copyIn("copy " + table.name() + " (" + list + ") from stdin");
+            CopyIn write = manager(to).copyIn("copy " + table + " (" + String.join(", ", columns) + ") from stdin");
             for (byte[] row = read.readFromCopy(); row != null; row = read.readFromCopy()) {
                 write.writeToCopy(row, 0, row.length);
             }
             write.endCopy();
         } catch (SQLException e) {
-            throw new SQLException(table.name() + " 표를 옮기다 멈췄다. 대상은 비어 있다. " + e.getMessage(), e);
+            throw new SQLException(table + " 표를 옮기다 멈췄다. 아무것도 남기지 않았다. " + e.getMessage(), e);
         }
     }
 
