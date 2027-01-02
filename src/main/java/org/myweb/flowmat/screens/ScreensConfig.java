@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
@@ -26,6 +27,11 @@ public class ScreensConfig implements WebMvcConfigurer {
     }
 
     @Override
+    public void addViewControllers(ViewControllerRegistry registry) {
+        registry.addViewController("/erp/").setViewName("forward:/erp/index.html");
+    }
+
+    @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         // Built files have their content in their names and never change; the page itself is asked for again after an upgrade.
         registry.addResourceHandler("/erp/assets/**").addResourceLocations(folder + "assets/")
@@ -39,7 +45,7 @@ public class ScreensConfig implements WebMvcConfigurer {
 
         @Override
         protected Resource getResource(String path, Resource location) throws IOException {
-            Resource file = path.isEmpty() ? null : super.getResource(path, location);
+            Resource file = super.getResource(path, location);
             return file != null ? file : path.substring(path.lastIndexOf('/') + 1).contains(".") ? null : super.getResource("index.html", location);
         }
     }

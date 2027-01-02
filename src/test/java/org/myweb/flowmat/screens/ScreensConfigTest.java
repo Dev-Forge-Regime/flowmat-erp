@@ -3,14 +3,17 @@ package org.myweb.flowmat.screens;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -32,15 +35,16 @@ class ScreensConfigTest {
         Files.writeString(folder.getParent().resolve("secret.txt"), "secret");
         var context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
-        context.register(Mvc.class);
-        context.registerBean(ScreensConfig.class, () -> new ScreensConfig(folder.toString()));
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("image", Map.of("erp.screens", folder.toString())));
+        context.register(Mvc.class, ScreensConfig.class);
         context.refresh();
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 
     @Test
     void anAddressOfAScreenGetsThePageAskedForAgainEachTime() throws Exception {
-        for (String path : new String[] {"/erp/", "/erp/projects/p/overview", "/erp/index.html"}) {
+        mvc.perform(get("/erp/")).andExpect(status().isOk()).andExpect(forwardedUrl("/erp/index.html"));
+        for (String path : new String[] {"/erp/projects/p/overview", "/erp/index.html"}) {
             mvc.perform(get(path)).andExpect(status().isOk()).andExpect(content().string("the page"))
                 .andExpect(header().string("Cache-Control", "no-cache"));
         }

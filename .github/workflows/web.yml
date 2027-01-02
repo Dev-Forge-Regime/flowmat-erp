@@ -1,7 +1,7 @@
 name: Web Tests
 
 # The screens: lint, types, unit tests and the build, then the browser tests on the built screens with the real service and a
-# throwaway Postgres. Only FlowMat is made up (web/dev/fake-flowmat.mjs).
+# throwaway Postgres. Only FlowMat is made up (web/e2e/fake-flowmat.mjs).
 on:
   push:
     branches: [ main, dev ]
