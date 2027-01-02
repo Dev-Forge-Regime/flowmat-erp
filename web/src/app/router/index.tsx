@@ -6,10 +6,12 @@ import { t } from '../../shared/i18n/t'
 import { AppShell } from '../shell/AppShell'
 import { AuthGuard } from './AuthGuard'
 import { RouteError } from './RouteError'
-import { preloadInventoryRoute, preloadOverviewRoute } from './routePreload'
+import { preloadInventoryRoute, preloadOverviewRoute, preloadPartnersRoute, preloadPurchaseOrderPrintRoute } from './routePreload'
 
 const OverviewRoute = lazy(() => preloadOverviewRoute().then((m) => ({ default: m.OverviewRoute })))
 const InventoryRoute = lazy(() => preloadInventoryRoute().then((m) => ({ default: m.InventoryRoute })))
+const PartnersRoute = lazy(() => preloadPartnersRoute().then((m) => ({ default: m.PartnersRoute })))
+const PurchaseOrderPrintRoute = lazy(() => preloadPurchaseOrderPrintRoute().then((m) => ({ default: m.PurchaseOrderPrintRoute })))
 
 function withSuspense(element: React.ReactNode) {
   return <Suspense fallback={<div className="workspace-loading">{t('Loading...')}</div>}>{element}</Suspense>
@@ -20,16 +22,21 @@ export const router = createBrowserRouter([{ errorElement: <RouteError />, child
   { path: '/', element: <StartRoute /> },
   {
     element: <AuthGuard />,
-    children: [{
-      element: <AppShell />,
-      children: [{
-        errorElement: <RouteError />,
-        children: [
-          { path: '/projects/:projectId/overview', element: withSuspense(<OverviewRoute />) },
-          { path: '/projects/:projectId/inventory', element: withSuspense(<InventoryRoute />) },
-          { path: '*', element: <NotHereRoute /> },
-        ],
-      }],
-    }],
+    children: [
+      // Printed pages stand alone, without the menu.
+      { path: '/projects/:projectId/purchase-orders/:purchaseOrderId/print', element: withSuspense(<PurchaseOrderPrintRoute />) },
+      {
+        element: <AppShell />,
+        children: [{
+          errorElement: <RouteError />,
+          children: [
+            { path: '/projects/:projectId/overview', element: withSuspense(<OverviewRoute />) },
+            { path: '/projects/:projectId/inventory', element: withSuspense(<InventoryRoute />) },
+            { path: '/projects/:projectId/partners', element: withSuspense(<PartnersRoute />) },
+            { path: '*', element: <NotHereRoute /> },
+          ],
+        }],
+      },
+    ],
   },
 ] }], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })
