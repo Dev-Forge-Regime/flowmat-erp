@@ -1,5 +1,5 @@
 import { editionAllows, type EditionModule, type ProjectEditionDto } from '../../entities/project/api/useProjectEdition'
-import { preloadInventoryRoute, preloadOverviewRoute, preloadPartnersRoute } from '../router/routePreload'
+import { preloadInventoryRoute, preloadOverviewRoute, preloadPartnersRoute, preloadSalesRoute } from '../router/routePreload'
 
 export interface NavItem {
   label: string
@@ -31,6 +31,10 @@ export function navGroups(projectId: string, edition: ProjectEditionDto | undefi
   // Only the screens that are here. The groups and labels are FlowMat's, so each area adds its own back.
   const groups: NavGroup[] = [
     { label: null, items: [home, { label: 'Overview', to: at('overview'), preload: preloadOverviewRoute }] },
+    {
+      label: 'Selling',
+      items: [{ label: 'Sales', module: 'erp', to: at('sales'), preload: preloadSalesRoute }],
+    },
     {
       label: 'Buying and stock',
       items: [

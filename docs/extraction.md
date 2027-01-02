@@ -32,7 +32,7 @@ Last taken: FlowMat `dev` at `62838ecc`, modules and screens.
 
 ## Screens
 
-`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places) and `web-buying` (partners, suppliers, purchase orders and receipts). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
+`scripts/extract/extract.sh <FlowMat clone> <commit> web-shell` takes the screens of one area, listed in `scripts/extract/web-shell.txt`, as the branch `flowmat-web-shell` with their history. The areas so far are `web-shell`, `web-stock` (items, units, stock, LOTs, places), `web-buying` (partners, suppliers, purchase orders and receipts) and `web-sales` (quotes, sales orders, reservations, shipments, returns, prices, margins). Each area has its own list and branch, and a file is in one list only, so a new area does not change the ids of an older one. Merge the branch as above, and merge the pull request with a merge commit.
 
 What is different in `web/` from FlowMat's screens:
 
@@ -41,6 +41,8 @@ What is different in `web/` from FlowMat's screens:
 - The overview leaves out open deals (CRM) and work orders (MES).
 - Items, stock and LOTs leave out inspections, receipt checks and defects (quality) and the needs of open work orders (production). Of the files that also serve equipment and workers, `versionHistoryModel` and `equipmentScheduleModel`, only the one function that is used is here.
 - Purchase orders leave out receipt checks, and a return to a supplier cannot be tied to a nonconformity (quality). A return made in FlowMat that names one still shows its number.
+- Sales orders leave out opening a quote from a deal (CRM), planning production and cancelling work orders with an order (MES).
+- Shipping also reloads what can still be held for the order (`useSalesShipments`); FlowMat shows the old amount until the page is opened again.
 - Words that only this service has are at the end of `shared/i18n/ko.ts`. Secondary text is no longer faded, because it was too pale to read (`src/readable.css`).
 
 ## What is different here
