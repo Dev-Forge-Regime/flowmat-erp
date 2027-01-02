@@ -21,6 +21,8 @@ import { ItemDetail } from './ItemDetail'
 import { ItemInfoFields } from './ItemInfoFields'
 import { EMPTY_ITEM_INFO, itemInfoForm, itemInfoPayload } from '../model/itemInfoModel'
 import { EMPTY_ITEM_FILTER, duplicateCodes, filterItems, type ItemFilter } from '../model/listFilterModel'
+import { PurchaseOrdersPanel } from './PurchaseOrdersPanel'
+import { SuppliersPanel } from './SuppliersPanel'
 import { StockAnalysisPanel } from './StockAnalysisPanel'
 import { StockTransfersPanel } from './StockTransfersPanel'
 import { StockValueTrend } from './StockValueTrend'
@@ -39,6 +41,7 @@ import { FilterChips } from '../../../shared/ui/FilterChips'
 const TAB_GROUPS = [
   { label: 'Master data', tabs: ['items', 'units'] },
   { label: 'On hand', tabs: ['stock', 'lots', 'movements', 'locations'] },
+  { label: 'Buying and moving', tabs: ['purchasing'] },
   { label: 'Reports', tabs: ['analysis'] },
 ] as const
 const TABS = TAB_GROUPS.flatMap((group) => group.tabs)
@@ -47,6 +50,7 @@ const TAB_LABELS: Record<Tab, string> = {
   items: 'Items',
   stock: 'Stock',
   movements: 'Movements',
+  purchasing: 'Purchasing',
   analysis: 'Analysis',
   lots: 'LOTs',
   units: 'Units',
@@ -257,6 +261,12 @@ export function InventoryRoute() {
           <StockWastePanel projectId={projectId} />
           <StockTransfersPanel projectId={projectId} />
           <StockAnalysisPanel projectId={projectId} />
+        </>
+      )}
+      {tab === 'purchasing' && (
+        <>
+          <PurchaseOrdersPanel projectId={projectId} items={items} />
+          <SuppliersPanel projectId={projectId} items={items} />
         </>
       )}
       {tab === 'lots' && <LotPanel projectId={projectId} items={items} />}

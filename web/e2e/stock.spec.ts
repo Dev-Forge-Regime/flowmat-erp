@@ -35,7 +35,7 @@ test('an item is added, put in stock and issued, and the ledger has both', async
     await looksRight(page, String(tab))
     if (tab === '재고') await page.screenshot({ path: `test-results/stock-${info.project.name}.png`, fullPage: true })
   }
-  await page.goto(`projects/${projectId}/inventory?tab=purchasing`)
+  await page.goto(`projects/${projectId}/inventory?tab=boms`)
   await expect(page.getByRole('heading', { name: '이 화면은 여기에 없습니다' })).toBeVisible()
 })
 

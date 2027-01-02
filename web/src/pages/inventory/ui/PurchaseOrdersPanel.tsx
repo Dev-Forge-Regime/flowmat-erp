@@ -16,9 +16,6 @@ import { useCurrentUserQuery } from '../../../entities/auth/api/useCurrentUserQu
 import { useStockOfItems } from '../../../entities/inventory/api/useInventoriesQuery'
 import { useIsProjectOwner } from '../../../entities/project/api/useIsProjectOwner'
 import { useProjectTimeZone } from '../../../entities/project/api/useProjectTimeZone'
-import { useInspectionStandardsQuery } from '../../../entities/quality/api/useInspectionStandards'
-import { useNonconformitiesQuery, useNonconformityQuery } from '../../../entities/quality/api/useNonconformities'
-import { receiptChecklist } from '../../../entities/quality/model/standardModel'
 import { errorMessage } from '../../../shared/lib/errorMessage'
 import { formatQty } from '../../../shared/lib/formatQty'
 import { newRequestId } from '../../../shared/lib/requestId'
@@ -44,14 +41,12 @@ import {
   isLate,
   linePriceText,
   lineText,
-  ncrChoiceText,
   orderActions,
   orderCreditText,
   orderForm,
   orderPayload,
   orderValueText,
   owedQuantity,
-  receiptLot,
   receiptText,
   receiveForm,
   receivePayload,
@@ -72,7 +67,6 @@ import { findSupplier, leadTimeDate, leadTimeText, supplierChoices, supplierProb
 import { PurchaseCostsPanel } from './PurchaseCostsPanel'
 import { LOCATION_OPTIONS_ID, LocationOptions } from './LocationOptions'
 import { PurchaseApprovalLimit } from './PurchaseApprovalLimit'
-import { ReceivedLotChecks } from './ReceivedLotChecks'
 import { nameOf, t } from '../../../shared/i18n/t'
 import { StatusBadge } from '../../../shared/ui/StatusBadge'
 import { askConfirm, askText } from '../../../shared/ui/ask'
@@ -82,9 +76,9 @@ import { MoreRows, SearchBox, useSearchText } from '../../../shared/ui/PagedList
 /**
  * Purchase orders (docs/architecture/adr/ADR-027-purchasing.md, docs/domain/purchasing.md): a draft lists what to buy from a
  * supplier, ordering fixes it, and what arrives is received into stock line by line. The rest of a partly received order can
- * be closed; one with nothing received is cancelled. An order past its expected date is marked late, a LOT received on it
- * opens its receipt checks, and suppliers already used are suggested (PO10-PO11). Once the project lists suppliers, the listed
- * active ones are offered and a supplier's lead time suggests the expected date (PO20-PO21).
+ * be closed; one with nothing received is cancelled. An order past its expected date is marked late, and suppliers already
+ * used are suggested (PO10-PO11). Once the project lists suppliers, the listed active ones are offered and a supplier's lead
+ * time suggests the expected date (PO20-PO21).
  */
 export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; items: ItemDto[] }) {
   const [status, setStatus] = useState<'' | PurchaseOrderStatus>('')
@@ -95,28 +89,20 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
   const owner = useIsProjectOwner(projectId)
   const me = useCurrentUserQuery().data?.userId
   const [searchParams] = useSearchParams()
-  // Opened from elsewhere, such as a nonconformity to send back (PO37), with that order chosen.
+  // Opened from elsewhere, such as the printed order, with that order chosen.
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('order'))
-  // A return can name the NCR that decided it; the NCR's link names it in the address (PO42).
-  const ncrParam = searchParams.get('ncr')
-  // Only the ones a return can name are read: open, with Return to supplier saved.
-  const ncrChoices = useNonconformitiesQuery(projectId, { status: 'open', disposition: 'return_to_supplier' }).data
-  const linkedNcr = useNonconformityQuery(projectId, ncrParam).data
-  const linkedNcrId = ncrChoices?.some((one) => one.nonconformityId === ncrParam) ? ncrParam ?? '' : ''
   const [editing, setEditing] = useState<PurchaseOrderDto | null>(null)
   const [form, setForm] = useState<OrderForm>(EMPTY_ORDER_FORM)
   const [formError, setFormError] = useState<string | null>(null)
   const [receiving, setReceiving] = useState<ReceiveLineForm[] | null>(null)
   const [receiveError, setReceiveError] = useState<string | null>(null)
   const [requestId, setRequestId] = useState(newRequestId)
-  const [checking, setChecking] = useState<{ lotId: string; lotNo: string; itemId: string } | null>(null)
-  const standards = useInspectionStandardsQuery(projectId).data ?? []
   const today = projectToday(useProjectTimeZone(projectId).query.data?.timeZone, new Date())
   const shown = query.data?.pages.flatMap((page) => page.items) ?? []
   // Read by itself, so that it stays open whatever the filter and the pages loaded.
   const selectedQuery = usePurchaseOrderQuery(projectId, selectedId, shown.find((one) => one.purchaseOrderId === selectedId))
   const selected = selectedQuery.data?.projectId === projectId ? selectedQuery.data : null
-  // What arrived on it is looked up in the stock of its items: what can go back, and the LOTs to check.
+  // What arrived on it is looked up in the stock of its items: what can go back.
   const stock = useStockOfItems(projectId, selected?.receipts.length ? selected.lines.map((line) => line.itemId) : [])
   // The chosen order opens under the list, out of sight under a long one (shared/ui/stackedForm.ts).
   const listRef = useRef<HTMLElement>(null)
@@ -150,9 +136,6 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
   const [returning, setReturning] = useState<ReturnForm | null>(null)
   const [returnError, setReturnError] = useState<string | null>(null)
   const [returnRequestId, setReturnRequestId] = useState(newRequestId)
-  // The NCR list can arrive after the return form opened; until the user picks, the linked NCR is the choice (PO42).
-  const [returnNcrPicked, setReturnNcrPicked] = useState(false)
-  const returnNcrId = returning && !returnNcrPicked && !returning.nonconformityId ? linkedNcrId : returning?.nonconformityId ?? ''
   const [crediting, setCrediting] = useState<CreditForm | null>(null)
   const [creditError, setCreditError] = useState<string | null>(null)
   const actionError = order.error ?? cancel.error ?? close.error ?? approve.error
@@ -174,7 +157,6 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
     if (one.purchaseOrderId === selectedId) showDetail(detailRef.current)
     setSelectedId(one.purchaseOrderId)
     setReceiving(null)
-    setChecking(null)
     setCostNote(null)
     setDates(null)
     setReturning(null)
@@ -224,8 +206,7 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
 
   /** Stock received on the order goes back to the supplier (PO26), replaced on it unless it is closed (PO46). */
   function startReturn() {
-    setReturning(returnForm(returnable, linkedNcrId, selected?.status !== 'closed'))
-    setReturnNcrPicked(false)
+    setReturning(returnForm(returnable, '', selected?.status !== 'closed'))
     setReturnError(null)
     setReturnRequestId(newRequestId())
     giveBack.reset()
@@ -236,7 +217,7 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
     if (!selected || !returning) return
     const submitted = returning
     const submittedRequestId = returnRequestId
-    const payload = returnPayload(returnable, { ...submitted, nonconformityId: returnNcrId }, submittedRequestId)
+    const payload = returnPayload(returnable, submitted, submittedRequestId)
     setReturnError(payload.error)
     // The same requestId goes again after an unconfirmed answer, so a retry cannot send stock back twice.
     if (payload.input) giveBack.mutate({ purchaseOrderId: selected.purchaseOrderId, input: payload.input }, { onSuccess: () => {
@@ -442,14 +423,6 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
             onChange={(event) => setReturning({ ...returning, quantity: event.target.value })} /></label>
           <label>{t('Return reason')}<input value={returning.reason} maxLength={500}
             onChange={(event) => setReturning({ ...returning, reason: event.target.value })} /></label>
-          {ncrChoices && ncrChoices.length > 0 && <label>{t('For NCR')}<select value={returnNcrId}
-            onChange={(event) => { setReturnNcrPicked(true); setReturning({ ...returning, nonconformityId: event.target.value }) }}>
-            <option value="">{t('None')}</option>
-            {ncrChoices.map((one) => <option key={one.nonconformityId} value={one.nonconformityId}>{ncrChoiceText(one)}</option>)}
-          </select></label>}
-          {linkedNcr && ncrChoices && !linkedNcrId && <p role="note" aria-label={t('NCR')} className="inspector-hint ui-flush">
-            {t('{ncrNo} is not an open NCR with Return to supplier saved, so this return will not name it.', { ncrNo: linkedNcr.ncrNo })}
-          </p>}
           <label><input type="checkbox" checked={returning.replacement} disabled={selected.status === 'closed'}
             onChange={(event) => setReturning({ ...returning, replacement: event.target.checked })} /> {t('Replace on this order')}</label>
           {selected.status === 'closed'
@@ -519,19 +492,9 @@ export function PurchaseOrdersPanel({ projectId, items }: { projectId: string; i
           {(selected.dateChanges ?? []).map((one) => <li key={one.changeId}>{dateChangeText(one)}</li>)}
         </ul>}
         {selected.receipts.length > 0 && <ul aria-label={t('Receipts')} className="ui-list ui-loose">
-          {selected.receipts.map((one) => {
-            // A LOT with receipt checks to do opens them here, as Add Stock does (docs/domain/inspection-standard.md).
-            const lot = receiptLot(one, selected.lines.find((line) => line.lineId === one.lineId), stock)
-            return <li key={one.receiptId}>{receiptText(one)}
-              {lot && receiptChecklist(standards, lot.itemId, []).length > 0 && <>{' '}
-                <button type="button" aria-label={t('Receipt checks for LOT {lotNo}', { lotNo: lot.lotNo })} onClick={() => setChecking(lot)}>{t('Receipt checks')}</button>
-              </>}
-            </li>
-          })}
+          {selected.receipts.map((one) => <li key={one.receiptId}>{receiptText(one)}</li>)}
         </ul>}
         {selected.receipts.length > 0 && <PurchaseCostsPanel key={`costs-${selected.purchaseOrderId}`} projectId={projectId} order={selected} />}
-        {checking && <ReceivedLotChecks key={checking.lotId} projectId={projectId} lot={checking}
-          itemLabel={(itemId) => codes.get(itemId) ?? itemId} stock={stock} onClose={() => setChecking(null)} />}
       </section>}
     </section>
 

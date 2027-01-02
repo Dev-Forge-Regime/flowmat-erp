@@ -11,8 +11,15 @@ describe('the main menu', () => {
 
   it('has the screens that are here, and FlowMat\'s settings at FlowMat\'s own address', () => {
     const groups = navGroups('p', edition(true, true), true)
-    expect(labels(groups)).toEqual(['Start page', 'Overview', 'Inventory', 'Settings (in FlowMat)'])
+    expect(labels(groups)).toEqual(['Start page', 'Overview', 'Inventory', 'Partners', 'Settings (in FlowMat)'])
     expect(groups.flatMap((group) => group.items).filter((item) => item.flowMat).map((item) => item.to)).toEqual(['/projects/p/settings'])
+  })
+})
+
+describe('a project\'s edition', () => {
+  it('leaves out the ERP screens it has off, and until it is known', () => {
+    expect(labels(navGroups('p', edition(false, true), true))).not.toContain('Partners')
+    expect(labels(navGroups('p', undefined, false))).not.toContain('Partners')
   })
 })
 
