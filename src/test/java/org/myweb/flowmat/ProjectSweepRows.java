@@ -19,16 +19,25 @@ final class ProjectSweepRows {
 
     /** In the order their references need: table, then "column=SQL value" for what cannot be guessed. */
     private static final List<String[]> ROWS = List.of(
-        row("item"), row("bom_header"), row("bom_line"), row("lot_master"),
-        row("partner", "customer_yn='Y'", "supplier_yn='Y'"), row("supplier"),
-        row("inventory", "quantity=1", "available_quantity=1"), row("inventory_transaction"), row("storage_location"),
-        row("warehouse_task"), row("inventory_count_plan"), row("inventory_count_plan_line"), row("purchase_order"),
-        row("purchase_order_line"), row("purchase_receipt"), row("purchase_cost"), row("purchase_return"),
-        row("purchase_invoice"), row("purchase_credit_note"), row("supplier_payment"), row("supplier_refund"),
-        row("sales_order"), row("sales_order_line"), row("sales_order_reservation"), row("sales_shipment"),
-        row("sales_shipment_line"), row("sales_return"), row("sales_invoice"), row("sales_credit_note"),
-        row("sales_write_off"), row("customer_payment"), row("customer_refund"), row("collection_contact"),
-        row("bank_depositor_memory"), row("bank_payee_memory"), row("sales_price"), row("sales_price_tier"));
+        row("item"), row("equipment"), row("work_order"), row("bom_header"), row("bom_line"), row("lot_master"), row("partner", "customer_yn='Y'", "supplier_yn='Y'"), row("supplier"),
+        row("flow_rule"), row("workflow_revision", "revision_no=(select coalesce(max(revision_no), 0) + 1 from workflow_revision)"), row("inventory", "quantity=1", "available_quantity=1"), row("inventory_transaction"),
+        row("storage_location"), row("warehouse_task"), row("stock_allocation"), row("inventory_count_plan"), row("inventory_count_plan_line"),
+        row("crm_contact"), row("opportunity"), row("crm_activity"),
+        row("purchase_order"), row("purchase_order_line"), row("purchase_receipt"), row("purchase_cost"), row("purchase_return"), row("purchase_invoice"), row("purchase_credit_note"),
+        row("supplier_payment"), row("supplier_refund"),
+        row("sales_order"), row("sales_order_line"), row("sales_order_reservation"), row("sales_shipment"), row("sales_shipment_line"), row("sales_return"),
+        row("sales_invoice"), row("sales_credit_note"), row("sales_write_off"), row("customer_payment"), row("customer_refund"),
+        row("collection_contact"), row("bank_depositor_memory"), row("bank_payee_memory"), row("sales_price"), row("sales_price_tier"), row("customer_item_code"),
+        row("work_instruction"), row("work_instruction_step"), row("instruction_attachment"), row("inspection_standard"),
+        row("production_run"), row("production_run_item"), row("production_run_correction"), row("production_run_equipment_time"),
+        row("production_run_labor"), row("production_run_setup"),
+        row("nonconformity"), row("corrective_action"), row("defect_log"),
+        row("connector_profile"), row("connector_profile_version", "operations_json='[{}]'"), row("flow_run"), row("flow_run_step"), row("flow_run_step_attempt"), row("flow_run_executor_call"), row("flow_run_http_execution"),
+        row("canvas_annotation"), row("workflow_guided_view", "focus_process_ids='[\"prc_demo_input\"]'"), row("drawing_image"),
+        row("integration_job"), row("project_invite"), row("project_holiday"),
+        row("equipment_changeover"),
+        row("equipment_setup_changeover", "changeover_id='" + UUID.randomUUID() + "'", "from_attributes='{\"a\":\"b\"}'"), row("equipment_downtime", "ends_at=now() + interval '1 hour'"), row("equipment_schedule"),
+        row("worker_attendance"), row("worker_day_off"), row("worker_labor_rate"), row("worker_schedule", "effective_from='2099-12-30'"));
 
     /** The first value a CHECK allows: {@code ANY (ARRAY['a', 'b'])}. */
     private static final Pattern ALLOWED = Pattern.compile("\\(*(\\w+)\\)*(?:::\\w+)? = ANY \\(+ARRAY\\[\\(?'([^']*)'");
@@ -59,7 +68,10 @@ final class ProjectSweepRows {
     }
 
     ProjectSweepRows insert() {
-        for (String[] row : ROWS) insert(row);
+        // The list is FlowMat's; the tables of other products are not here.
+        for (String[] row : ROWS) {
+            if (jdbc.queryForObject("select to_regclass(?) is not null", Boolean.class, "public." + row[0])) insert(row);
+        }
         return this;
     }
 

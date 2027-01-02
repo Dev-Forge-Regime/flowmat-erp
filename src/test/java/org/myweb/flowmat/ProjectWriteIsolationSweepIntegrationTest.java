@@ -124,22 +124,32 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /** Which of {@link ProjectSweepRows} an id names: the name, a part of the path and the table; the first that fits is taken. */
     private static final String[][] IDS = {
-        {"itemId", "", "item"}, {"targetItemId", "", "item"}, {"invoiceId", "/purchase-", "purchase_invoice"},
-        {"invoiceId", "/sales-", "sales_invoice"}, {"paymentId", "/customer-", "customer_payment"},
-        {"paymentId", "/supplier-", "supplier_payment"}, {"refundId", "/customer-", "customer_refund"},
-        {"refundId", "/supplier-", "supplier_refund"}, {"creditNoteId", "/purchase-", "purchase_credit_note"},
-        {"creditNoteId", "/sales-", "sales_credit_note"}, {"returnId", "/purchase-", "purchase_return"},
-        {"returnId", "/sales-", "sales_return"}, {"memoryId", "/depositors", "bank_depositor_memory"},
-        {"memoryId", "/payees", "bank_payee_memory"}, {"lineId", "/inventory-count-plans", "inventory_count_plan_line"},
-        {"planId", "/inventory-count-plans", "inventory_count_plan"}, {"bomId", "", "bom_header"},
-        {"bomLineId", "", "bom_line"}, {"costId", "", "purchase_cost"}, {"inventoryId", "", "inventory"},
-        {"fromInventoryId", "", "inventory"}, {"shipmentLineId", "", "sales_shipment_line"},
-        {"inventoryTransactionId", "", "inventory_transaction"}, {"locationId", "", "storage_location"},
-        {"lotId", "", "lot_master"}, {"partnerId", "", "partner"}, {"priceId", "", "sales_price"},
-        {"purchaseOrderId", "", "purchase_order"}, {"receiptId", "", "purchase_receipt"},
-        {"reservationId", "", "sales_order_reservation"}, {"salesOrderId", "", "sales_order"},
-        {"shipmentId", "", "sales_shipment"}, {"supplierId", "", "partner"}, {"taskId", "", "warehouse_task"},
-        {"tierId", "", "sales_price_tier"}, {"writeOffId", "", "sales_write_off"}, {"contactId", "", "collection_contact"}};
+        {"date", "", null, LocalDate.now().toString()},
+        {"itemId", "", "item"}, {"targetItemId", "", "item"}, {"invoiceId", "/purchase-", "purchase_invoice"}, {"invoiceId", "/sales-", "sales_invoice"},
+        {"paymentId", "/customer-", "customer_payment"}, {"paymentId", "/supplier-", "supplier_payment"},
+        {"refundId", "/customer-", "customer_refund"}, {"refundId", "/supplier-", "supplier_refund"},
+        {"creditNoteId", "/purchase-", "purchase_credit_note"}, {"creditNoteId", "/sales-", "sales_credit_note"},
+        {"returnId", "/purchase-", "purchase_return"}, {"returnId", "/sales-", "sales_return"},
+        {"memoryId", "/depositors", "bank_depositor_memory"}, {"memoryId", "/payees", "bank_payee_memory"},
+        {"changeoverId", "/setup-changeovers", "equipment_setup_changeover"}, {"changeoverId", "/changeovers", "equipment_changeover"},
+        {"scheduleId", "/equipments", "equipment_schedule"}, {"scheduleId", "/workers", "worker_schedule"},
+        {"stepId", "/flow-runs", "flow_run_step"}, {"stepId", "", "work_instruction_step"},
+        {"lineId", "/inventory-count-plans", "inventory_count_plan_line"}, {"planId", "/inventory-count-plans", "inventory_count_plan"},
+        {"correctionId", "", "production_run_correction"}, {"runEquipmentTimeId", "", "production_run_equipment_time"},
+        {"runLaborId", "", "production_run_labor"}, {"runSetupId", "", "production_run_setup"}, {"productionRunItemId", "", "production_run_item"},
+        {"productionRunId", "", "production_run"}, {"callId", "", "flow_run_executor_call"}, {"executionId", "", "flow_run_http_execution"},
+        {"flowRunId", "", "flow_run"}, {"revisionId", "", "workflow_revision"}, {"workflowRevisionId", "", "workflow_revision"},
+        {"activityId", "", "crm_activity"}, {"allocationId", "", "stock_allocation"}, {"annotationId", "", "canvas_annotation"},
+        {"attachmentId", "", "instruction_attachment"}, {"attendanceId", "", "worker_attendance"}, {"bomId", "", "bom_header"}, {"bomLineId", "", "bom_line"},
+        {"codeId", "", "customer_item_code"}, {"contactId", "", "crm_contact"}, {"costId", "", "purchase_cost"}, {"correctiveActionId", "", "corrective_action"}, {"dayOffId", "", "worker_day_off"}, {"defectLogId", "", "defect_log"},
+        {"downtimeId", "", "equipment_downtime"}, {"equipmentId", "", "equipment"}, {"guidedViewId", "", "workflow_guided_view"},
+        {"holidayId", "", "project_holiday"}, {"imageId", "", "drawing_image"}, {"instructionId", "", "work_instruction"}, {"inventoryId", "", "inventory"}, {"fromInventoryId", "", "inventory"}, {"shipmentLineId", "", "sales_shipment_line"},
+        {"inventoryTransactionId", "", "inventory_transaction"}, {"inviteId", "", "project_invite"}, {"jobId", "", "integration_job"},
+        {"locationId", "", "storage_location"}, {"lotId", "", "lot_master"}, {"nonconformityId", "", "nonconformity"}, {"opportunityId", "", "opportunity"},
+        {"partnerId", "", "partner"}, {"priceId", "", "sales_price"}, {"profileId", "", "connector_profile"}, {"purchaseOrderId", "", "purchase_order"},
+        {"rateId", "", "worker_labor_rate"}, {"receiptId", "", "purchase_receipt"}, {"reservationId", "", "sales_order_reservation"}, {"ruleId", "", "flow_rule"},
+        {"salesOrderId", "", "sales_order"}, {"shipmentId", "", "sales_shipment"}, {"standardId", "", "inspection_standard"}, {"supplierId", "", "partner"},
+        {"taskId", "", "warehouse_task"}, {"tierId", "", "sales_price_tier"}, {"workOrderId", "", "work_order"}, {"writeOffId", "", "sales_write_off"}};
 
     private static final List<RequestMethod> WRITES = List.of(RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH,
         RequestMethod.DELETE);
@@ -173,7 +183,11 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
         // Every write once per role. Deletes go last so that a delete that wrongly works cannot empty the rows the
         // other writes are filled from.
         ProjectSweepIds ids = new ProjectSweepIds(jdbc, "= ?", DEMO_PROJECT);
-        for (String[] one : IDS) ids.prefer(one[0], one[1], one.length > 3 ? one[3] : rows.id(one[2]));
+        for (String[] one : IDS) {
+            String id = one.length > 3 ? one[3] : rows.id(one[2]);
+            // The list is FlowMat's; rows of other products are not here.
+            if (id != null) ids.prefer(one[0], one[1], id);
+        }
         List<Call> calls = new ArrayList<>();
         TreeMap<String, String> leftOut = new TreeMap<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : mappings.getHandlerMethods().entrySet()) {

@@ -1,4 +1,4 @@
--- The ERP's tables as FlowMat 8379baa9 has them after V1 to V196, written by scripts/extract/baseline.sh.
+-- The ERP's tables as FlowMat 6270715f has them after V1 to V197, written by scripts/extract/baseline.sh.
 -- Foreign keys to tables that are not here were left out; their columns stay as values:
 --   accounting_profile.project_id -> project
 --   bank_depositor_memory.project_id -> project
@@ -7,6 +7,7 @@
 --   billing_profile.project_id -> project
 --   collection_contact.project_id -> project
 --   credited_return.project_id -> project
+--   customer_item_code.project_id -> project
 --   customer_payment.project_id -> project
 --   customer_refund.project_id -> project
 --   inventory_count_plan.project_id -> project
@@ -200,6 +201,21 @@ CREATE TABLE credited_return (
     return_id character varying(50) NOT NULL,
     credit_note_id character varying(50) NOT NULL,
     project_id character varying(50) NOT NULL
+);
+
+CREATE TABLE customer_item_code (
+    code_id character varying(50) NOT NULL,
+    project_id character varying(50) NOT NULL,
+    partner_id character varying(50) NOT NULL,
+    item_id character varying(50) NOT NULL,
+    customer_item_code character varying(50) NOT NULL,
+    customer_item_name character varying(100),
+    version bigint DEFAULT 0 NOT NULL,
+    created_by character varying(50) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_by character varying(50),
+    updated_at timestamp with time zone,
+    CONSTRAINT customer_item_code_customer_item_code_check CHECK ((btrim((customer_item_code)::text) <> ''::text))
 );
 
 CREATE TABLE customer_payment (
@@ -973,6 +989,8 @@ CREATE TABLE sales_invoice_line (
     quantity numeric(14,4) NOT NULL,
     unit_price numeric(14,4) NOT NULL,
     supply_amount numeric(18,0) NOT NULL,
+    customer_item_code character varying(50),
+    customer_item_name character varying(100),
     CONSTRAINT sales_invoice_line_line_no_check CHECK ((line_no > 0)),
     CONSTRAINT sales_invoice_line_quantity_check CHECK ((quantity > (0)::numeric)),
     CONSTRAINT sales_invoice_line_supply_amount_check CHECK ((supply_amount >= (0)::numeric)),
@@ -1025,6 +1043,8 @@ CREATE TABLE sales_order_line (
     quantity numeric(14,4) NOT NULL,
     unit_price numeric(14,4) NOT NULL,
     note character varying(500),
+    customer_item_code character varying(50),
+    customer_item_name character varying(100),
     CONSTRAINT sales_order_line_line_no_check CHECK ((line_no > 0)),
     CONSTRAINT sales_order_line_quantity_check CHECK ((quantity > (0)::numeric)),
     CONSTRAINT sales_order_line_unit_price_check CHECK ((unit_price >= (0)::numeric))
@@ -1176,6 +1196,8 @@ CREATE TABLE sales_shipment_line (
     unit_price numeric(14,4) NOT NULL,
     reservation_id character varying(50),
     reserved_quantity numeric(14,4) DEFAULT 0 NOT NULL,
+    customer_item_code character varying(50),
+    customer_item_name character varying(100),
     CONSTRAINT ck_sales_shipment_line_reserved CHECK (((reserved_quantity >= (0)::numeric) AND (reserved_quantity <= quantity) AND ((reservation_id IS NOT NULL) OR (reserved_quantity = (0)::numeric)))),
     CONSTRAINT sales_shipment_line_line_no_check CHECK ((line_no > 0)),
     CONSTRAINT sales_shipment_line_quantity_check CHECK ((quantity > (0)::numeric)),
@@ -1439,6 +1461,9 @@ ALTER TABLE ONLY collection_contact
 ALTER TABLE ONLY credited_return
     ADD CONSTRAINT credited_return_pkey PRIMARY KEY (return_id);
 
+ALTER TABLE ONLY customer_item_code
+    ADD CONSTRAINT customer_item_code_pkey PRIMARY KEY (code_id);
+
 ALTER TABLE ONLY customer_payment
     ADD CONSTRAINT customer_payment_pkey PRIMARY KEY (payment_id);
 
@@ -1669,6 +1694,9 @@ ALTER TABLE ONLY bom_effectivity_change
 
 ALTER TABLE ONLY collection_contact
     ADD CONSTRAINT uq_collection_contact_request UNIQUE (project_id, request_id);
+
+ALTER TABLE ONLY customer_item_code
+    ADD CONSTRAINT uq_customer_item_code_item UNIQUE (project_id, partner_id, item_id);
 
 ALTER TABLE ONLY customer_payment
     ADD CONSTRAINT uq_customer_payment_number UNIQUE (project_id, payment_number);
@@ -2027,6 +2055,8 @@ CREATE INDEX ix_unbilled_receipt_close_project ON unbilled_receipt_close USING b
 CREATE INDEX ix_warehouse_task_open_allocation ON warehouse_task USING btree (allocation_id) WHERE (((status)::text = 'open'::text) AND (allocation_id IS NOT NULL));
 
 CREATE UNIQUE INDEX uq_bom_header_revision ON bom_header USING btree (project_id, target_item_id, bom_version) WHERE (deleted_yn = 'N'::bpchar);
+
+CREATE UNIQUE INDEX uq_customer_item_code_code ON customer_item_code USING btree (project_id, partner_id, lower((customer_item_code)::text));
 
 CREATE UNIQUE INDEX uq_inventory_item_location_lot ON inventory USING btree (project_id, item_id, COALESCE(location, ''::character varying), lot_id) WHERE ((lot_id IS NOT NULL) AND (deleted_yn = 'N'::bpchar));
 
