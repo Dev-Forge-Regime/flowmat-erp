@@ -118,7 +118,7 @@ export function LotPanel({ projectId, items }: { projectId: string; items: ItemD
           </EmptyState>
         )}
         {shown.length > 0 && (
-          <div className="ui-scroll-x">
+          <div className="ui-scroll-x" role="group" aria-label={t('LOTs')} tabIndex={0}>
             <table aria-label={t('LOTs')} data-width="full" className="ui-nowrap-head">
               <thead>
                 <tr className="ui-thead-row">
@@ -197,7 +197,7 @@ function CreateLotForm({ projectId, items, onCreated }: { projectId: string; ite
 
   return (
     <>
-      <h3 className="ui-mt0">{t('Register LOT')}</h3>
+      <h2 className="ui-as-h3 ui-mt0">{t('Register LOT')}</h2>
       {items.length === 0 ? (
         <p className="inspector-hint">{t('No item tracks LOTs yet. Edit an item and tick “Track stock per LOT”.')}</p>
       ) : (
@@ -253,7 +253,7 @@ function LotDetail({
   return (
     <>
       <div className="ui-baseline-split">
-        <h3 className="ui-mt0"><code>{lot.lotNo}</code></h3>
+        <h2 className="ui-as-h3 ui-mt0"><code>{lot.lotNo}</code></h2>
         <button type="button" onClick={onClose} data-tone="ghost" data-act="end">{t('Register LOT')}</button>
       </div>
       <p className="ui-small ui-mb6">
@@ -324,7 +324,7 @@ function LotDetail({
             role="tab"
             aria-selected={direction === value}
             onClick={() => setDirection(value)}
-            style={{ fontWeight: direction === value ? 600 : 400, opacity: direction === value ? 1 : 0.65 }}
+            style={{ fontWeight: direction === value ? 600 : 400 }}
           >
             {value === 'backward' ? t('Made from') : t('Used in')}
           </button>
@@ -340,11 +340,11 @@ function LotDetail({
       <ul className="ui-plain-list">
         {traceQuery.data?.nodes.map((node) => (
           <li key={`${node.lot.lotId}-${node.viaLotId}`} style={{ padding: '4px 0', paddingLeft: (node.depth - 1) * 16 }}>
-            <span className="ui-faint">{direction === 'backward' ? '↳ ' : '→ '}</span>
+            <span>{direction === 'backward' ? '↳ ' : '→ '}</span>
             <code>{node.lot.lotNo}</code> {itemLabel.get(node.lot.itemId) ?? node.lot.itemId}
             <span className="inv-level ui-caption"><StatusBadge kind="lot" status={node.lot.lotStatus} /></span>
             {node.consumedQty !== null && (
-              <span className="ui-meta--faint ui-caption"> · {t('used {quantity}', { quantity: `${formatQty(node.consumedQty)} ${node.unit ?? ''}` })}</span>
+              <span className="ui-caption"> · {t('used {quantity}', { quantity: `${formatQty(node.consumedQty)} ${node.unit ?? ''}` })}</span>
             )}
           </li>
         ))}
