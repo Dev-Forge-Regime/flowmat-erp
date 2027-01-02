@@ -117,7 +117,10 @@ export function useShipmentQuery(shipmentId: string) {
   })
 }
 
-/** Shipping and cancelling refresh the order's shipments, what is left to ship and to hold, and the order list (its shipping state). */
+/**
+ * Shipping and cancelling refresh the order's shipments, what is left to ship and to hold, and the order list (its shipping
+ * state).
+ */
 export function useShipmentMutations(projectId: string, salesOrderId: string | null) {
   const client = useQueryClient()
   const refresh = () => Promise.all([

@@ -84,10 +84,10 @@ describe('signing out in another tab', () => {
     return { tokenStorage, changed: (key: string | null, newValue: string | null) => listeners.forEach((one) => one({ key, newValue })) }
   }
 
-  it('ends this tab\'s session too', async () => {
+  it.each([[HINT], [null]])('ends this tab\'s session too when %s is removed', async (key) => {
     const { tokenStorage, changed } = await tab()
     const before = tokenStorage.getSessionVersion()
-    changed(HINT, null)
+    changed(key, null)
     expect(tokenStorage.getAccess()).toBeNull()
     expect(tokenStorage.getSessionVersion()).toBe(before + 1)
   })

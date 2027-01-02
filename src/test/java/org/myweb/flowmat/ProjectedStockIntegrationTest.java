@@ -87,6 +87,36 @@ class ProjectedStockIntegrationTest extends IntegrationTestSupport {
         assertThat(projected(null).path("shortOn").isNull()).isTrue();
     }
 
+    /** A LOT covers only what leaves before it expires, free or held, and what is left of it goes on a line of its own. */
+    @Test
+    void aLotThatExpiresCoversNothingAfter() throws Exception {
+        start();
+        bread = send(post("/items"), Map.of("projectId", project, "itemCode", "LT-" + id().substring(0, 8), "itemName", "bread", "itemType",
+            "raw_material", "unitId", "unit_kg", "lotManageYn", "Y")).path("itemId").asText();
+        String soon = lot("L-SOON", today.plusDays(3), 6);
+        lot("L-LATE", today.plusDays(90), 5);
+        JsonNode order = order(today.plusDays(5), 4);
+        JsonNode found = projected(6);
+        assertThat(found.path("available").decimalValue()).isEqualByComparingTo("11");
+        assertThat(found.path("moves").findValuesAsText("number")).startsWith("L-SOON", "SO-0001");
+        assertThat(found.path("moves").get(0).path("kind").asText()).isEqualTo("expiry");
+        assertThat(found.path("moves").get(0).path("date").asText()).isEqualTo(today.plusDays(4).toString());
+        assertThat(found.path("moves").get(0).path("quantity").decimalValue()).isEqualByComparingTo("-6");
+        assertThat(found.path("moves").get(1).path("balance").decimalValue()).isEqualByComparingTo("1");
+        // 7 can go while the first LOT is good; 8 would take from the order.
+        assertThat(found.path("shipWindows").get(0).path("to").asText()).isEqualTo(today.plusDays(3).toString());
+        assertThat(earliest(7)).isEqualTo(today.toString());
+        assertThat(earliest(8)).isNull();
+
+        // Held in a LOT that is gone by then: the order still needs all 4 from elsewhere.
+        send(post("/sales-order-reservations"), Map.of("salesOrderId", order.path("salesOrderId").asText(), "requestId", id(), "lines",
+            List.of(Map.of("orderLineId", order.path("lines").get(0).path("lineId").asText(), "inventoryId", soon, "quantity", 4))));
+        found = projected(3);
+        assertThat(found.path("available").decimalValue()).isEqualByComparingTo("7");
+        assertThat(found.path("moves").get(1).path("quantity").decimalValue()).isEqualByComparingTo("-4");
+        assertThat(earliest(4)).isNull();
+    }
+
     @Test
     void badQuestionsAreRefused() throws Exception {
         start();
@@ -112,6 +142,13 @@ class ProjectedStockIntegrationTest extends IntegrationTestSupport {
 
     private String stock(int quantity) throws Exception {
         return send(post("/inventories"), Map.of("projectId", project, "itemId", bread, "quantity", quantity, "location", "FG"))
+            .path("inventoryId").asText();
+    }
+
+    private String lot(String lotNo, LocalDate expiry, int quantity) throws Exception {
+        String lot = send(post("/lots"), Map.of("projectId", project, "itemId", bread, "lotNo", lotNo, "expiryDate", expiry.toString()))
+            .path("lotId").asText();
+        return send(post("/inventories"), Map.of("projectId", project, "itemId", bread, "quantity", quantity, "location", lotNo, "lotId", lot))
             .path("inventoryId").asText();
     }
 

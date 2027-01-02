@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   fetchTaxExport,
@@ -12,8 +12,10 @@ import {
 } from '../../../entities/billing/api/useBilling'
 import { usePartnersQuery } from '../../../entities/partner/api/usePartners'
 import { t } from '../../../shared/i18n/t'
-import { errorMessage } from '../../../shared/lib/errorMessage'
-import { invoiceTotals, profileForm, profilePayload, taxTypeText, won, type ProfileForm } from '../model/billingModel'
+import { errorMessage, errorStatus } from '../../../shared/lib/errorMessage'
+import {
+  invoiceTotals, profileForm, profilePayload, profileTypedOver, taxTypeText, won, type ProfileForm, type TypedProfile,
+} from '../model/billingModel'
 import { localToday } from '../../../shared/lib/localDate'
 import { AccountingExport } from './AccountingExport'
 import { CreditNotePanel } from './CreditNotePanel'
@@ -59,7 +61,7 @@ export function BillingRoute() {
         <div ref={form.entry} className="billing-entry" data-open={form.open || undefined}>
           <NewInvoice projectId={projectId} />
         </div>
-        <CompanyDetails projectId={projectId} />
+        <CompanyDetails key={projectId} projectId={projectId} />
       </div>
     </div>
   </div>
@@ -68,12 +70,14 @@ export function BillingRoute() {
 function CompanyDetails({ projectId }: { projectId: string }) {
   const query = useBillingProfileQuery(projectId)
   const save = useSaveBillingProfile(projectId)
-  // Nothing can be typed before the saved details are there: they would replace it.
-  const [form, setForm] = useState<ProfileForm | null>(null)
+  // What was typed, if anything; until then the saved details. Nothing can be typed before they are here to be replaced.
+  // They are saved from the version they were typed over, so what somebody else saved meanwhile is not written over unseen.
+  const [typed, setTyped] = useState<TypedProfile | null>(null)
+  const over = typed ? typed.over : query.data ?? null
+  const form = typed?.form ?? profileForm(over)
+  const [changed, setChanged] = useState<string[] | null>(null)
+  const read = query.data !== undefined
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (query.isSuccess) setForm(profileForm(query.data))
-  }, [query.isSuccess, query.data])
   const fields: { field: keyof ProfileForm; label: string; max: number }[] = [
     { field: 'companyName', label: t('Company name'), max: 100 },
     { field: 'businessNumber', label: t('Business number'), max: 12 },
@@ -83,21 +87,37 @@ function CompanyDetails({ projectId }: { projectId: string }) {
     { field: 'businessItem', label: t('Business item'), max: 50 },
     { field: 'email', label: t('E-mail'), max: 100 },
   ]
+  async function readAgain() {
+    setError(null)
+    const newest = await query.refetch()
+    if (newest.isError) return setError(errorMessage(newest.error))
+    const merged = profileTypedOver({ over, form }, newest.data ?? null)
+    setTyped(merged.typed)
+    setChanged(merged.changed.map((one) => `${fields.find(({ field }) => field === one.field)?.label} ${one.from || '—'} → ${one.to || '—'}`))
+    save.reset()
+  }
+
   return <form aria-label={t('Company details')} className="ui-stack--snug" onSubmit={(event) => {
     event.preventDefault()
-    if (!form) return
     const payload = profilePayload(form)
     setError(payload.error)
-    if (payload.input) save.mutate({ input: payload.input, expectedVersion: query.data?.version ?? null })
+    setChanged(null)
+    if (payload.input) save.mutate({ input: payload.input, expectedVersion: over?.version ?? null },
+      // What was typed while it was being saved stays, over what is saved now.
+      { onSuccess: (saved) => setTyped((now) => now === typed || !now ? null : { over: saved, form: now.form }) })
   }}>
     <h2 className="ui-flush">{t('Company details')}</h2>
     {query.isSuccess && !query.data && <p className="inspector-hint">{t('Enter your business details once; every invoice shows them.')}</p>}
-    {fields.map(({ field, label, max }) => <label key={field}>{label}<input value={form?.[field] ?? ''} maxLength={max} disabled={!form}
-      onChange={(event) => { if (form) setForm({ ...form, [field]: event.target.value }) }} /></label>)}
-    {query.isError && !form && <p role="alert">{errorMessage(query.error)}</p>}
+    {!read && query.isError && <p role="alert">{errorMessage(query.error)}</p>}
+    {fields.map(({ field, label, max }) => <label key={field}>{label}<input value={form[field]} maxLength={max} disabled={!read}
+      onChange={(event) => setTyped({ over, form: { ...form, [field]: event.target.value } })} /></label>)}
     {(error ?? (save.isError ? errorMessage(save.error) : null)) && <p role="alert">{error ?? errorMessage(save.error)}</p>}
-    {save.isSuccess && <p role="status">{t('Saved.')}</p>}
-    <button type="submit" disabled={!form || save.isPending}>{t('Save company details')}</button>
+    {save.isError && errorStatus(save.error) === 409
+      && <button type="button" data-align="start" onClick={() => void readAgain()}>{t('Read it again')}</button>}
+    {changed && <p role="status">{changed.length === 0 ? t('Read again. What you typed is still here.')
+      : t('Changed meanwhile: {codes}. What you typed is still here; check it and save again.', { codes: changed.join(', ') })}</p>}
+    {save.isSuccess && !typed && <p role="status">{t('Saved.')}</p>}
+    <button type="submit" disabled={!read || save.isPending}>{t('Save company details')}</button>
   </form>
 }
 
@@ -167,7 +187,7 @@ function InvoiceList({ projectId }: { projectId: string }) {
     {query.isSuccess && invoices.length === 0 && <EmptyState message={search.text ? t('No invoices match.') : t('No invoices yet.')} />}
     {invoices.length > 0 && <table aria-label={t('Invoices')} className="billing-documents" data-width="full" data-align="left">
       <thead><tr><th>{t('Number')}</th><th>{t('Customer')}</th><th>{t('Issue date')}</th><th>{t('Payment due')}</th><th className="num">{t('Supply')}</th>
-        <th className="num">{t('Tax')}</th><th className="num">{t('Total')}</th><th className="num">{t('Received')}</th><th className="num">{t('Balance')}</th><th>{t('Status')}</th><th /></tr></thead>
+        <th className="num">{t('Tax')}</th><th className="num">{t('Total')}</th><th className="num">{t('Received')}</th><th className="num">{t('Balance')}</th><th>{t('Status')}</th><th><span className="sr-only">{t('Row actions')}</span></th></tr></thead>
       <tbody>{invoices.map((one) => <tr key={one.invoiceId} className={one.status === 'cancelled' ? 'is-off' : undefined}>
         <td className="ui-nowrap-text">{one.invoiceNumber}</td><td>{one.partnerName}</td><td className="ui-nowrap-text">{one.issueDate}</td><td className="ui-nowrap-text">{one.dueDate}</td>
         <td className="num">{won(one.supplyAmount)}</td><td className="num">{won(one.taxAmount)}</td><td className="num">{won(one.totalAmount)}</td>
