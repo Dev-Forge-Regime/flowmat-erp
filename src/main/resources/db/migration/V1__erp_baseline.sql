@@ -1,4 +1,4 @@
--- The ERP's tables as FlowMat 6270715f has them after V1 to V197, written by scripts/extract/baseline.sh.
+-- The ERP's tables as FlowMat 62838ecc has them after V1 to V199, written by scripts/extract/baseline.sh.
 -- Foreign keys to tables that are not here were left out; their columns stay as values:
 --   accounting_profile.project_id -> project
 --   bank_depositor_memory.project_id -> project
@@ -6,10 +6,12 @@
 --   billing_period_close.project_id -> project
 --   billing_profile.project_id -> project
 --   collection_contact.project_id -> project
+--   company_expense.project_id -> project
 --   credited_return.project_id -> project
 --   customer_item_code.project_id -> project
 --   customer_payment.project_id -> project
 --   customer_refund.project_id -> project
+--   expense_plan.project_id -> project
 --   inventory_count_plan.project_id -> project
 --   invoiced_receipt.project_id -> project
 --   invoiced_shipment.project_id -> project
@@ -24,6 +26,7 @@
 --   sales_credit_note.project_id -> project
 --   sales_invoice.project_id -> project
 --   sales_order.project_id -> project
+--   sales_order_date_change.project_id -> project
 --   sales_order_purchase.project_id -> project
 --   sales_order_reservation.project_id -> project
 --   sales_order_reservation_request.project_id -> project
@@ -197,6 +200,33 @@ CREATE TABLE collection_contact (
     CONSTRAINT collection_contact_past_due_amount_check CHECK ((past_due_amount >= (0)::numeric))
 );
 
+CREATE TABLE company_expense (
+    expense_id character varying(50) NOT NULL,
+    project_id character varying(50) NOT NULL,
+    expense_number character varying(20) NOT NULL,
+    request_id character varying(100) NOT NULL,
+    status character varying(20) NOT NULL,
+    spent_on date NOT NULL,
+    category character varying(20) NOT NULL,
+    amount numeric(18,0) NOT NULL,
+    method character varying(20) NOT NULL,
+    payee character varying(100),
+    note character varying(500),
+    expense_plan_id character varying(50),
+    plan_month date,
+    created_by character varying(50) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    cancelled_by character varying(50),
+    cancelled_at timestamp with time zone,
+    cancel_reason character varying(500),
+    CONSTRAINT ck_company_expense_cancelled CHECK ((((status)::text = 'cancelled'::text) = ((cancelled_at IS NOT NULL) AND (cancel_reason IS NOT NULL)))),
+    CONSTRAINT ck_company_expense_plan CHECK (((expense_plan_id IS NULL) = (plan_month IS NULL))),
+    CONSTRAINT company_expense_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT company_expense_category_check CHECK (((category)::text = ANY ((ARRAY['payroll'::character varying, 'insurance'::character varying, 'rent'::character varying, 'utilities'::character varying, 'telecom'::character varying, 'vehicle'::character varying, 'supplies'::character varying, 'meals'::character varying, 'tax'::character varying, 'fees'::character varying, 'interest'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT company_expense_method_check CHECK (((method)::text = ANY ((ARRAY['bank_transfer'::character varying, 'cash'::character varying, 'card'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT company_expense_status_check CHECK (((status)::text = ANY ((ARRAY['recorded'::character varying, 'cancelled'::character varying])::text[])))
+);
+
 CREATE TABLE credited_return (
     return_id character varying(50) NOT NULL,
     credit_note_id character varying(50) NOT NULL,
@@ -264,6 +294,30 @@ CREATE TABLE customer_refund (
     CONSTRAINT customer_refund_amount_check CHECK ((amount > (0)::numeric)),
     CONSTRAINT customer_refund_method_check CHECK (((method)::text = ANY ((ARRAY['bank_transfer'::character varying, 'cash'::character varying, 'other'::character varying])::text[]))),
     CONSTRAINT customer_refund_status_check CHECK (((status)::text = ANY ((ARRAY['issued'::character varying, 'cancelled'::character varying])::text[])))
+);
+
+CREATE TABLE expense_plan (
+    expense_plan_id character varying(50) NOT NULL,
+    project_id character varying(50) NOT NULL,
+    plan_name character varying(100) NOT NULL,
+    category character varying(20) NOT NULL,
+    amount numeric(18,0) NOT NULL,
+    day_of_month integer NOT NULL,
+    method character varying(20) NOT NULL,
+    payee character varying(100),
+    first_month date NOT NULL,
+    last_month date,
+    version bigint DEFAULT 0 NOT NULL,
+    created_by character varying(50) NOT NULL,
+    created_at timestamp with time zone NOT NULL,
+    updated_by character varying(50),
+    updated_at timestamp with time zone,
+    CONSTRAINT expense_plan_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT expense_plan_category_check CHECK (((category)::text = ANY ((ARRAY['payroll'::character varying, 'insurance'::character varying, 'rent'::character varying, 'utilities'::character varying, 'telecom'::character varying, 'vehicle'::character varying, 'supplies'::character varying, 'meals'::character varying, 'tax'::character varying, 'fees'::character varying, 'interest'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT expense_plan_check CHECK (((last_month IS NULL) OR ((EXTRACT(day FROM last_month) = (1)::numeric) AND (last_month >= first_month)))),
+    CONSTRAINT expense_plan_day_of_month_check CHECK (((day_of_month >= 1) AND (day_of_month <= 31))),
+    CONSTRAINT expense_plan_first_month_check CHECK ((EXTRACT(day FROM first_month) = (1)::numeric)),
+    CONSTRAINT expense_plan_method_check CHECK (((method)::text = ANY ((ARRAY['bank_transfer'::character varying, 'cash'::character varying, 'card'::character varying, 'other'::character varying])::text[])))
 );
 
 CREATE TABLE inventory (
@@ -1032,6 +1086,19 @@ CREATE TABLE sales_order (
     CONSTRAINT sales_order_status_check CHECK (((status)::text = ANY ((ARRAY['quote'::character varying, 'confirmed'::character varying, 'closed'::character varying, 'cancelled'::character varying])::text[])))
 );
 
+CREATE TABLE sales_order_date_change (
+    change_id character varying(50) NOT NULL,
+    project_id character varying(50) NOT NULL,
+    sales_order_id character varying(50) NOT NULL,
+    line_id character varying(50),
+    previous_date date,
+    due_date date,
+    reason character varying(500) NOT NULL,
+    changed_by character varying(50) NOT NULL,
+    changed_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_sales_order_date_change CHECK ((previous_date IS DISTINCT FROM due_date))
+);
+
 CREATE TABLE sales_order_line (
     line_id character varying(50) NOT NULL,
     sales_order_id character varying(50) NOT NULL,
@@ -1045,6 +1112,7 @@ CREATE TABLE sales_order_line (
     note character varying(500),
     customer_item_code character varying(50),
     customer_item_name character varying(100),
+    due_date date,
     CONSTRAINT sales_order_line_line_no_check CHECK ((line_no > 0)),
     CONSTRAINT sales_order_line_quantity_check CHECK ((quantity > (0)::numeric)),
     CONSTRAINT sales_order_line_unit_price_check CHECK ((unit_price >= (0)::numeric))
@@ -1458,6 +1526,9 @@ ALTER TABLE inventory
 ALTER TABLE ONLY collection_contact
     ADD CONSTRAINT collection_contact_pkey PRIMARY KEY (contact_id);
 
+ALTER TABLE ONLY company_expense
+    ADD CONSTRAINT company_expense_pkey PRIMARY KEY (expense_id);
+
 ALTER TABLE ONLY credited_return
     ADD CONSTRAINT credited_return_pkey PRIMARY KEY (return_id);
 
@@ -1469,6 +1540,9 @@ ALTER TABLE ONLY customer_payment
 
 ALTER TABLE ONLY customer_refund
     ADD CONSTRAINT customer_refund_pkey PRIMARY KEY (refund_id);
+
+ALTER TABLE ONLY expense_plan
+    ADD CONSTRAINT expense_plan_pkey PRIMARY KEY (expense_plan_id);
 
 ALTER TABLE ONLY inventory_count_plan_line
     ADD CONSTRAINT inventory_count_plan_line_pkey PRIMARY KEY (line_id);
@@ -1617,6 +1691,9 @@ ALTER TABLE ONLY sales_invoice_line
 ALTER TABLE ONLY sales_invoice
     ADD CONSTRAINT sales_invoice_pkey PRIMARY KEY (invoice_id);
 
+ALTER TABLE ONLY sales_order_date_change
+    ADD CONSTRAINT sales_order_date_change_pkey PRIMARY KEY (change_id);
+
 ALTER TABLE ONLY sales_order_line
     ADD CONSTRAINT sales_order_line_pkey PRIMARY KEY (line_id);
 
@@ -1694,6 +1771,12 @@ ALTER TABLE ONLY bom_effectivity_change
 
 ALTER TABLE ONLY collection_contact
     ADD CONSTRAINT uq_collection_contact_request UNIQUE (project_id, request_id);
+
+ALTER TABLE ONLY company_expense
+    ADD CONSTRAINT uq_company_expense_number UNIQUE (project_id, expense_number);
+
+ALTER TABLE ONLY company_expense
+    ADD CONSTRAINT uq_company_expense_request UNIQUE (project_id, request_id);
 
 ALTER TABLE ONLY customer_item_code
     ADD CONSTRAINT uq_customer_item_code_item UNIQUE (project_id, partner_id, item_id);
@@ -1954,11 +2037,15 @@ CREATE INDEX idx_warehouse_task_page ON warehouse_task USING btree (project_id, 
 
 CREATE INDEX idx_warehouse_task_project_status ON warehouse_task USING btree (project_id, status);
 
+CREATE INDEX ix_company_expense_spent_on ON company_expense USING btree (project_id, spent_on);
+
 CREATE INDEX ix_credited_return_credit_note ON credited_return USING btree (credit_note_id);
 
 CREATE INDEX ix_customer_payment_partner ON customer_payment USING btree (project_id, partner_id, status);
 
 CREATE INDEX ix_customer_refund_payment ON customer_refund USING btree (payment_id);
+
+CREATE INDEX ix_expense_plan_project ON expense_plan USING btree (project_id);
 
 CREATE INDEX ix_inventory_count_plan_project ON inventory_count_plan USING btree (project_id, created_at DESC);
 
@@ -2018,6 +2105,8 @@ CREATE INDEX ix_sales_invoice_issue_date ON sales_invoice USING btree (project_i
 
 CREATE INDEX ix_sales_invoice_partner ON sales_invoice USING btree (project_id, partner_id, status);
 
+CREATE INDEX ix_sales_order_date_change_order ON sales_order_date_change USING btree (sales_order_id, changed_at);
+
 CREATE INDEX ix_sales_order_partner ON sales_order USING btree (project_id, partner_id);
 
 CREATE INDEX ix_sales_order_project ON sales_order USING btree (project_id, status);
@@ -2056,6 +2145,8 @@ CREATE INDEX ix_warehouse_task_open_allocation ON warehouse_task USING btree (al
 
 CREATE UNIQUE INDEX uq_bom_header_revision ON bom_header USING btree (project_id, target_item_id, bom_version) WHERE (deleted_yn = 'N'::bpchar);
 
+CREATE UNIQUE INDEX uq_company_expense_plan_month ON company_expense USING btree (expense_plan_id, plan_month) WHERE ((status)::text = 'recorded'::text);
+
 CREATE UNIQUE INDEX uq_customer_item_code_code ON customer_item_code USING btree (project_id, partner_id, lower((customer_item_code)::text));
 
 CREATE UNIQUE INDEX uq_inventory_item_location_lot ON inventory USING btree (project_id, item_id, COALESCE(location, ''::character varying), lot_id) WHERE ((lot_id IS NOT NULL) AND (deleted_yn = 'N'::bpchar));
@@ -2086,6 +2177,9 @@ CREATE UNIQUE INDEX ux_unit_master_unit_code ON unit_master USING btree (lower((
 
 ALTER TABLE ONLY bom_effectivity_change
     ADD CONSTRAINT bom_effectivity_change_bom_id_fkey FOREIGN KEY (bom_id) REFERENCES bom_header(bom_id);
+
+ALTER TABLE ONLY company_expense
+    ADD CONSTRAINT company_expense_expense_plan_id_fkey FOREIGN KEY (expense_plan_id) REFERENCES expense_plan(expense_plan_id);
 
 ALTER TABLE ONLY credited_return
     ADD CONSTRAINT credited_return_credit_note_id_fkey FOREIGN KEY (credit_note_id) REFERENCES sales_credit_note(credit_note_id);
@@ -2227,6 +2321,12 @@ ALTER TABLE ONLY sales_credit_note_line
 
 ALTER TABLE ONLY sales_invoice_line
     ADD CONSTRAINT sales_invoice_line_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES sales_invoice(invoice_id);
+
+ALTER TABLE ONLY sales_order_date_change
+    ADD CONSTRAINT sales_order_date_change_line_id_fkey FOREIGN KEY (line_id) REFERENCES sales_order_line(line_id);
+
+ALTER TABLE ONLY sales_order_date_change
+    ADD CONSTRAINT sales_order_date_change_sales_order_id_fkey FOREIGN KEY (sales_order_id) REFERENCES sales_order(sales_order_id);
 
 ALTER TABLE ONLY sales_order_line
     ADD CONSTRAINT sales_order_line_sales_order_id_fkey FOREIGN KEY (sales_order_id) REFERENCES sales_order(sales_order_id);

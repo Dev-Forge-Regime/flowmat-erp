@@ -15,6 +15,7 @@ BomWhereUsedIntegrationTest.java
 CashForecastIntegrationTest.java
 CatalogIdentityCommitRegressionIntegrationTest.java
 CatalogUnitCostQueryIntegrationTest.java
+CompanyExpenseIntegrationTest.java
 CountPlanAssigneeIntegrationTest.java
 CreditLimitIntegrationTest.java
 CustomerItemCodeIntegrationTest.java
@@ -98,6 +99,7 @@ SalesAndInvoiceSearchIntegrationTest.java
 SalesCreditNoteIntegrationTest.java
 SalesInvoiceIntegrationTest.java
 SalesOrderCloseIntegrationTest.java
+SalesOrderDueDateIntegrationTest.java
 SalesOrderIntegrationTest.java
 SalesPriceIntegrationTest.java
 SalesPriceTierIntegrationTest.java
@@ -131,6 +133,7 @@ SupplierItemIntegrationTest.java
 SupplierPaymentReleaseIntegrationTest.java
 SupplierRefundIntegrationTest.java
 TodayWorkIntegrationTest.java
+TradeStatusIntegrationTest.java
 UnbilledAsOfIntegrationTest.java
 WarehousePickReadinessIntegrationTest.java
 WarehouseTaskQuantityConfirmationIntegrationTest.java
@@ -140,6 +143,7 @@ architecture/ModuleBoundaryTest.java
 architecture/ProjectAccessStructureTest.java
 domain/billing/AllocationsTest.java
 domain/billing/InvoiceAmountsTest.java
+domain/billing/application/TradePeriodTest.java
 domain/bom/application/BomRevisionQueryFindActiveTest.java
 domain/catalog/application/CatalogQueryImplTest.java
 domain/catalog/application/CatalogUnitCostQueryImplTest.java

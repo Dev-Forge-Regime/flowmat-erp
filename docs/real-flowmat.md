@@ -21,4 +21,6 @@ It takes about a minute and needs Docker, Java 21 and Node 22. It starts two Pos
 
 All passed, and nothing in the service had to change.
 
+Run again the same day at `62838ecc`, with the same result.
+
 Not tried: FlowMat's screens on this service, load, and both writing to the same project.

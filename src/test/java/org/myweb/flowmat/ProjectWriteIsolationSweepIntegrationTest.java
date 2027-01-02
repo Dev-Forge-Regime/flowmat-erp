@@ -112,12 +112,12 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
 
     /**
      * Writes the sweep cannot fill (an id of something that is in no project) or that are not
-     * project data: 3 of 129, the units (2027-01-02). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
+     * project data: 3 of 137, the units (2027-01-02). {@link ProjectSweepRows} makes the rows, so it is the same whatever ran before.
      */
     private static final int MAX_LEFT_OUT = 3;
 
-    /** Requests swept, each write once as outsider and once as viewer: 126 writes (2027-01-02). */
-    private static final int MIN_SWEPT = 252;
+    /** Requests swept, each write once as outsider and once as viewer: 134 writes (2027-01-02). */
+    private static final int MIN_SWEPT = 268;
 
     /** A one-pixel picture, for the writes that take a file. */
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -142,7 +142,7 @@ class ProjectWriteIsolationSweepIntegrationTest extends IntegrationTestSupport {
         {"flowRunId", "", "flow_run"}, {"revisionId", "", "workflow_revision"}, {"workflowRevisionId", "", "workflow_revision"},
         {"activityId", "", "crm_activity"}, {"allocationId", "", "stock_allocation"}, {"annotationId", "", "canvas_annotation"},
         {"attachmentId", "", "instruction_attachment"}, {"attendanceId", "", "worker_attendance"}, {"bomId", "", "bom_header"}, {"bomLineId", "", "bom_line"},
-        {"codeId", "", "customer_item_code"}, {"contactId", "", "crm_contact"}, {"costId", "", "purchase_cost"}, {"correctiveActionId", "", "corrective_action"}, {"dayOffId", "", "worker_day_off"}, {"defectLogId", "", "defect_log"},
+        {"codeId", "", "customer_item_code"}, {"contactId", "", "crm_contact"}, {"expenseId", "", "company_expense"}, {"expensePlanId", "", "expense_plan"}, {"costId", "", "purchase_cost"}, {"correctiveActionId", "", "corrective_action"}, {"dayOffId", "", "worker_day_off"}, {"defectLogId", "", "defect_log"},
         {"downtimeId", "", "equipment_downtime"}, {"equipmentId", "", "equipment"}, {"guidedViewId", "", "workflow_guided_view"},
         {"holidayId", "", "project_holiday"}, {"imageId", "", "drawing_image"}, {"instructionId", "", "work_instruction"}, {"inventoryId", "", "inventory"}, {"fromInventoryId", "", "inventory"}, {"shipmentLineId", "", "sales_shipment_line"},
         {"inventoryTransactionId", "", "inventory_transaction"}, {"inviteId", "", "project_invite"}, {"jobId", "", "integration_job"},
