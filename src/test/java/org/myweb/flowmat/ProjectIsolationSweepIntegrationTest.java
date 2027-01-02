@@ -71,7 +71,7 @@ class ProjectIsolationSweepIntegrationTest extends IntegrationTestSupport {
     private static final int MAX_LEFT_OUT = 1;
 
     /** Reads swept when this class runs alone (2027-01-02). */
-    private static final int MIN_SWEPT = 126;
+    private static final int MIN_SWEPT = 127;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtProvider jwtProvider;

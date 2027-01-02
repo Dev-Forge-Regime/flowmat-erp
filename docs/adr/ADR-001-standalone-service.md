@@ -33,6 +33,12 @@ Every request is refused with 502 within the time limits (2 s to connect, 5 s to
 
 Work of its own goes on: the outbox, and the sweep that opens and closes stock alerts. Nobody signed in for it, so it uses `erp.zone` instead of the project's time zone: for a project in another zone an expiry alert can open or close up to a day off until the next movement.
 
+## What differs from FlowMat
+
+1. **Rights are those the caller came in with.** FlowMat checks an approver again after waiting for the order's lock. Here that would be a question over the network while the order is locked, so a right taken away while a request waits still counts for that request, and is gone with the next. The same goes for every service that checks after a lock.
+2. **Nobody is told** about approvals, warehouse tasks, counts, stock alerts or what is left to plan.
+3. The list of a project's members in FlowMat decides who its owner is.
+
 ## Who has to wait
 
 - **A company that also uses production** in FlowMat cannot use this service for its stock. Runs write their materials and output to the ledger in their own transaction, and work orders hold allocations. That needs FlowMat ADR-110 decision 5: allocations owned by inventory, and stock moves of production as requests with an answer. Both need the owner's approval.

@@ -21,7 +21,7 @@ A pull request with extracted commits has to be **merged, not squashed**, or the
 
 Commits keep their authors and dates. In messages `#12` became `FlowMat-12`, a FlowMat pull request, and names lost their `@`. References to `docs/...` in comments are to FlowMat's documents.
 
-Last taken: FlowMat `dev` at `@COMMIT@`.
+Last taken: FlowMat `dev` at `6270715f`.
 
 ## What is different here
 
@@ -31,11 +31,13 @@ Last taken: FlowMat `dev` at `@COMMIT@`.
 
 ## Tests
 
-@TESTS@
+Of FlowMat's 169 test files taken, 154 are unchanged. They run against a made-up FlowMat (`src/test/java/.../standin`) through the real client. It has FlowMat's tables in a schema of its own, for tests that set up users and projects with SQL, and keeps notifications, so tests still prove who would be told.
 
-The tests came unchanged except where noted below. They run against a made-up FlowMat (`src/test/java/.../standin`) through the real client. It has FlowMat's tables in a schema of its own, for tests that set up users and projects with SQL, and keeps notifications, so tests still prove who would be told.
+Changed, apart from the base class and imports:
 
 - Five tests that call a service directly sign in through the request instead of Spring Security.
-- The two isolation sweeps and `ProjectAccessStructureTest` lost the endpoints and methods of other products; their limits were set to what is left.
+- The two isolation sweeps and `ProjectAccessStructureTest` cover the ERP's endpoints and methods only, with limits set to what there is: 127 reads, 126 writes and at least 234 methods.
+- `PurchaseOrderSearchIntegrationTest` no longer inserts a nonconformity, whose table is not here.
+- **Behaviour that differs** ([ADR-001](adr/ADR-001-standalone-service.md#what-differs-from-flowmat)): `PurchaseApprovalSafetyIntegrationTest` has one test turned around, `PurchaseApprovalStageSafetyIntegrationTest` and `PurchaseApprovalOwnerTransferStageIntegrationTest` were not taken, and `OutboxIntegrationTest` expects nobody to be told.
 
-Left in FlowMat: tests that also use production, quality, equipment, workforce or flows, such as `BomIntegrationTest`, `LotIntegrationTest`, `WarehouseTaskIntegrationTest` and `SalesReservationIntegrationTest`.
+Left in FlowMat: tests that also use production, quality, equipment, workforce or flows, such as `BomIntegrationTest`, `LotIntegrationTest`, `WarehouseTaskIntegrationTest` and `SalesReservationIntegrationTest`. What they prove about the ERP is proven there, on the same code.
